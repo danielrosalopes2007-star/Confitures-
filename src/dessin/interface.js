@@ -3,7 +3,8 @@
    ===================================================================== */
 import { CONFIG } from "../config.js";
 import { ctx, W, H, buttons, U, circle, rrect, mix } from "./ecran.js";
-import { save } from "../systems/sauvegarde.js";
+import { save, persist } from "../systems/sauvegarde.js";
+import { jouer, appliquerReglages } from "../sons/sons.js";
 
 export function sparkle(x, y, r, a){
   if (r <= 0) return;
@@ -29,7 +30,7 @@ export function button(label, x, y, w, h, onTap, opts = {}){
   ctx.fillStyle = bg.startsWith("#") ? g : bg; rrect(ctx, x, y, w, h, h/2); ctx.fill();
   ctx.fillStyle = "rgba(255,255,255,.35)"; rrect(ctx, x+h*.3, y+h*.1, w-h*.6, h*.26, h*.13); ctx.fill();
   text(label, x+w/2, y+h/2+1, opts.size || h*.42, fg, "center", 700);
-  buttons.push({ x, y, w, h, onTap });
+  buttons.push({ x, y, w, h, onTap: () => { jouer("clic"); onTap(); } });
 }
 export function coin(x, y, r){
   circle(ctx,x,y,r); ctx.fillStyle = CONFIG.colors.coinDark; ctx.fill();
@@ -91,4 +92,28 @@ export function burstConfetti(x, y, n, cols){
     confetti.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v, r: Math.random()*3, vr: (Math.random()-.5)*12,
       w: (5 + Math.random()*6)*u, h: (8 + Math.random()*7)*u, c: (cols || CONFIG.colors.confetti)[k % (cols || CONFIG.colors.confetti).length], round: k % 4 === 0, life: 0 });
   }
+}
+
+/* =====================================================================
+   BOUTONS SON ET MUSIQUE (en haut à gauche du menu et de la carte)
+   ===================================================================== */
+export function soundButtons(u){
+  const r = 20*u, x = 14 + r;
+  [["sound", 16 + r], ["music", 16 + r*3 + 8*u]].forEach(([key, y]) => {
+    const on = save[key], C = CONFIG.colors;
+    ctx.fillStyle = "rgba(90,61,92,.15)"; circle(ctx, x, y + 3, r); ctx.fill();
+    ctx.fillStyle = on ? "rgba(255,255,255,.92)" : "rgba(255,255,255,.6)"; circle(ctx, x, y, r); ctx.fill();
+    ctx.fillStyle = ctx.strokeStyle = on ? C.ink : "#b9a2b6"; ctx.lineWidth = Math.max(1.5, r*.12); ctx.lineCap = "round";
+    if (key === "sound"){   // haut-parleur
+      ctx.fillRect(x - r*.5, y - r*.18, r*.22, r*.36);
+      ctx.beginPath(); ctx.moveTo(x - r*.3, y - r*.18); ctx.lineTo(x, y - r*.42); ctx.lineTo(x, y + r*.42); ctx.lineTo(x - r*.3, y + r*.18); ctx.fill();
+      if (on) for (const k of [1, 2]){ ctx.beginPath(); ctx.arc(x + r*.02, y, r*.2*k, -.8, .8); ctx.stroke(); }
+    } else {                // note de musique
+      ctx.beginPath(); ctx.ellipse(x - r*.18, y + r*.3, r*.17, r*.13, -.4, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x - r*.03, y + r*.3); ctx.lineTo(x - r*.03, y - r*.42); ctx.quadraticCurveTo(x + r*.1, y - r*.1, x + r*.4, y - r*.18); ctx.stroke();
+    }
+    if (!on){ ctx.strokeStyle = C.accent; ctx.beginPath(); ctx.moveTo(x - r*.55, y - r*.55); ctx.lineTo(x + r*.55, y + r*.55); ctx.stroke(); }
+    buttons.push({ x: x - r - 4, y: y - r - 4, w: r*2 + 8, h: r*2 + 8, id: key === "sound" ? "bouton-sons" : "bouton-musique",
+      onTap: () => { save[key] = !save[key]; persist(); appliquerReglages(); jouer("clic"); } });
+  });
 }

@@ -5,7 +5,8 @@ import { CONFIG } from "../config.js";
 import { ctx, W, H, now, buttons, U, circle, rrect } from "../dessin/ecran.js";
 import { orchardBg, clouds } from "../dessin/decor.js";
 import { drawFruit } from "../dessin/fruits.js";
-import { text, title, button, coinPill, star } from "../dessin/interface.js";
+import { text, title, button, coinPill, star, soundButtons } from "../dessin/interface.js";
+import { jouer } from "../sons/sons.js";
 import { shopIcon } from "../dessin/boutique.js";
 import { save, resetSave } from "../systems/sauvegarde.js";
 import { dailyReady } from "../systems/pieces.js";
@@ -38,6 +39,7 @@ function drawMap(scene){
   title("Confitures", W/2, 64*u, 48*u);
   text("Trie les fruits, remplis les bocaux", W/2, 108*u, 18*u, C.ink, "center", 600);
   coinPill(W - 16, 16, u*.9);
+  soundButtons(u);
   if (pages() > 1){
     const lbl = `Verger ${page + 1} sur ${pages()}`;
     ctx.font = `700 ${15*u}px ${CONFIG.font}`; const lw = ctx.measureText(lbl).width + 28*u;
@@ -73,7 +75,7 @@ function drawMap(scene){
       text("repos", tx + tw/2, ty + 10*u + 1, 13*u, "#ffffff", "center", 700);
     }
     if (verified[i] !== undefined && !(verified[i] > 0 && verified[i] <= movesOf(i))) text("!", p.x - R, p.y - R, 20*u, "#c00", "center", 700);
-    if (open) buttons.push({ x: p.x-R*1.3, y: p.y-R*1.3, w: R*2.6, h: R*2.6, onTap: () => scene.scene.start("Niveau", { idx: i }), id: "niveau-" + (i+1) });
+    if (open) buttons.push({ x: p.x-R*1.3, y: p.y-R*1.3, w: R*2.6, h: R*2.6, onTap: () => { jouer("clic"); scene.scene.start("Niveau", { idx: i }); }, id: "niveau-" + (i+1) });
   });
   const ok = verified.filter((v,i) => v > 0 && v <= movesOf(i)).length;
   const msg = verified.length < CONFIG.levels.length ? "Vérification des niveaux…" : `Niveaux vérifiés par le solveur : ${ok}/${CONFIG.levels.length} faisables`;

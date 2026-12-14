@@ -9,6 +9,7 @@ import { drawItem, paintWall, paintFloor, shopScene, slotBox, shopBg, sparkleBur
 import { save, persist } from "../systems/sauvegarde.js";
 import { perks, dailyReady, claimDaily, buildItem, styleList, owns, pickStyle } from "../systems/pieces.js";
 import { EcranScene } from "./EcranScene.js";
+import { jouer } from "../sons/sons.js";
 
 const S = { anim: {}, toast: null, menu: null };
 
@@ -21,8 +22,8 @@ const partName = id => id === "mur" ? "Les murs" : id === "sol" ? "Le sol" : CON
 function openStyles(id){ S.menu = { id, t0: now }; }
 function chooseStyle(id, k, bx, by){
   const r = pickStyle(save, id, k);
-  if (!r.ok) return shopToast(r.message);
-  if (r.bought) burstConfetti(bx, by, 30);
+  if (!r.ok){ jouer("refus"); return shopToast(r.message); }
+  if (r.bought){ burstConfetti(bx, by, 30); jouer("piece"); }
   shopToast(r.message);
   persist();
   if (id !== "mur" && id !== "sol") S.anim[id] = now;
@@ -67,8 +68,9 @@ function drawStyleMenu(){
 function shopToast(t){ S.toast = { text: t, t: now }; }
 function build(i){
   const it = CONFIG.shop.items[i], r = buildItem(save, i);
-  if (!r.ok){ if (r.message) shopToast(r.message); return; }
+  if (!r.ok){ if (r.message){ jouer("refus"); shopToast(r.message); } return; }
   persist();
+  jouer("construire");
   S.anim[it.id] = now;
   const b = slotBox(shopScene(), it.id);
   burstConfetti(b.x + b.w/2, b.y + b.h/2, CONFIG.shop.burstCount);
@@ -78,6 +80,7 @@ function takeDaily(x, y){
   const amount = claimDaily(save);
   if (!amount) return;
   persist();
+  jouer("piece");
   burstConfetti(x, y, 30, ["#ffd36b", "#ffe9a0", "#e8a93a"]);
   shopToast(`+${amount} pièces ! Reviens demain pour le prochain bonus.`);
 }
@@ -107,7 +110,7 @@ function drawShop(scene){
         sparkleBurst(b, t);
       } else drawItem(id, b);
       const hit = id === "terrasse" ? [{ x: b.x, y: b.y, w: b.w*.3, h: b.h }, { x: b.x + b.w*.7, y: b.y, w: b.w*.3, h: b.h }] : [b];
-      for (const hb of hit) buttons.push({ ...hb, onTap: () => openStyles(id), id: "item-" + id });
+      for (const hb of hit) buttons.push({ ...hb, onTap: () => { jouer("clic"); openStyles(id); }, id: "item-" + id });
     } else {
       // emplacement vide : contour pointillé + prix
       const boxes = id === "terrasse" ? [{ x: b.x + b.w*.015, y: b.y + b.h*.3, w: b.w*.27, h: b.h*.66 }, { x: b.x + b.w*.715, y: b.y + b.h*.3, w: b.w*.27, h: b.h*.66 }] : [b];

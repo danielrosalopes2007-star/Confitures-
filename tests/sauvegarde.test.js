@@ -38,6 +38,14 @@ describe("sauvegarde", () => {
     expect(s.owned).toEqual({});
   });
 
+  it("son et musique : activés par défaut, même pour une ancienne sauvegarde", () => {
+    expect(freshSave()).toMatchObject({ sound: true, music: true });
+    const s = loadSave(fauxStockage({ [CONFIG.saveKey]: '{"coins":5}' }));
+    expect(s).toMatchObject({ coins: 5, sound: true, music: true });
+    const t = loadSave(fauxStockage({ [CONFIG.saveKey]: '{"coins":5,"sound":false,"music":"oui"}' }));
+    expect(t).toMatchObject({ sound: false, music: true });
+  });
+
   it("ne plante pas si le stockage est indisponible", () => {
     const casse = { getItem(){ throw new Error("non"); }, setItem(){ throw new Error("non"); } };
     expect(loadSave(casse)).toEqual(freshSave());

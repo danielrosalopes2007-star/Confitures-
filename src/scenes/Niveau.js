@@ -12,6 +12,7 @@ import { movesOf, isHard, verified, goalText, missingText } from "../systems/niv
 import { perks, winReward, applyWin } from "../systems/pieces.js";
 import { save, persist } from "../systems/sauvegarde.js";
 import { EcranScene } from "./EcranScene.js";
+import { jouer } from "../sons/sons.js";
 
 let G = null;   // partie en cours (null hors d'un niveau)
 
@@ -107,13 +108,13 @@ function tapJar(i){
   if (G.flight || G.end) return;
   const s = G.jars[i];
   if (G.sel < 0){
-    if (!s.length) return toast("Ce bocal est vide. Touche d'abord un bocal avec des fruits.");
-    if (isJam(s)) return toast("Cette confiture est fermée, on n'y touche plus !");
-    G.sel = i; G.selT = now; return;
+    if (!s.length){ jouer("refus"); return toast("Ce bocal est vide. Touche d'abord un bocal avec des fruits."); }
+    if (isJam(s)){ jouer("refus"); return toast("Cette confiture est fermée, on n'y touche plus !"); }
+    G.sel = i; G.selT = now; jouer("prendre"); return;
   }
-  if (G.sel === i){ G.sel = -1; return; }
+  if (G.sel === i){ G.sel = -1; jouer("poser"); return; }
   const from = G.sel, err = moveError(G.jars, from, i);
-  if (err){ G.shake[i] = now; toast(err); G.sel = -1; return; }
+  if (err){ G.shake[i] = now; toast(err); G.sel = -1; jouer("refus"); return; }
   const JL = jarLayout(G.jars.length, G.minTop);
   const fruit = G.jars[from].slice(-1);
   const liftT = easeOut(Math.min(1,(now-G.selT)/CONFIG.anim.liftTime));
@@ -128,8 +129,8 @@ function land(){
   const i = G.flight.to; G.flight = null;
   const A = CONFIG.anim;
   let delay = 0;
-  if (isJam(G.jars[i])){ G.jamAnim[i] = now; delay = A.jamTime + A.glowTime*0.25; }
-  else G.bounce = { jar: i, t0: now };
+  if (isJam(G.jars[i])){ G.jamAnim[i] = now; delay = A.jamTime + A.glowTime*0.25; jouer("pop", G.jars[i].length); jouer("confiture"); }
+  else { G.bounce = { jar: i, t0: now }; jouer("pop", G.jars[i].length); }
   const L = CONFIG.levels[G.idx];
   if (goalMet(G.jars, L.goal)) return finish("win", delay);
   if (G.movesLeft <= 0) return finish("lose", delay,
@@ -154,7 +155,8 @@ function toast(t){ G.toast = { text: t, t: now }; }
 
 function drawEnd(scene){
   const u = U(), C = CONFIG.colors, win = G.end === "win", R = G.result;
-  if (win && !R.confetti){ R.confetti = true; launchConfetti(); }
+  if (win && !R.confetti){ R.confetti = true; launchConfetti(); jouer("gagne"); }
+  if (!win && !R.son){ R.son = true; jouer("perdu"); }
   const a = Math.min(1, (now - G.endAt)/0.25);
   ctx.fillStyle = `rgba(90,50,90,${.45*a})`; ctx.fillRect(0,0,W,H);
   const pw = Math.min(W - 40, 440), px = (W-pw)/2;

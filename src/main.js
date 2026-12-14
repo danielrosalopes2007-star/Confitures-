@@ -7,6 +7,7 @@ import Phaser from "phaser";
 import { CONFIG } from "./config.js";
 import { W, H, DPR, buttons, setSize, clearBgCache } from "./dessin/ecran.js";
 import { verifyAll } from "./systems/niveaux.js";
+import { debloquer, etat, enregistrer, nomsDesSons } from "./sons/sons.js";
 import { Menu } from "./scenes/Menu.js";
 import { Carte } from "./scenes/Carte.js";
 import { Niveau, jarCenters } from "./scenes/Niveau.js";
@@ -22,6 +23,7 @@ const game = new Phaser.Game({
   parent: "jeu",
   backgroundColor: CONFIG.colors.wall,
   banner: false,
+  audio: { noAudio: true },        // les sons sont faits par src/sons/sons.js
   scale: { mode: Phaser.Scale.NONE, width: largeur(), height: hauteur(), zoom: 1 / DPR },
   scene: [Menu, Carte, Niveau, Confiturerie]
 });
@@ -34,6 +36,8 @@ window.addEventListener("resize", () => {
   game.scale.setZoom(1 / DPR);
 });
 document.addEventListener("gesturestart", e => e.preventDefault());
+// le son ne peut démarrer qu'après un toucher (règle de Safari et des navigateurs)
+for (const ev of ["pointerdown", "touchend", "keydown"]) document.addEventListener(ev, debloquer, { passive: true });
 // on demande la police tout de suite, puis on redessine les décors quand elle est prête
 if (document.fonts){
   Promise.all([500, 600, 700].map(w => document.fonts.load(`${w} 20px Fredoka`))).catch(() => {}).then(() => document.fonts.ready).then(() => { clearBgCache(); });
@@ -43,6 +47,8 @@ if (document.fonts){
 window.__game = game;
 window.__tap = id => { const b = buttons.find(b => b.id === id); if (b) b.onTap(); return !!b; };
 window.__jarCenters = jarCenters;
+window.__son = etat;
+window.__enregistrerSons = (noms = nomsDesSons(), duree, musique) => enregistrer(noms, duree, musique);
 window.__scene = () => game.scene.getScenes(true).map(s => s.scene.key)[0];
 
 verifyAll();

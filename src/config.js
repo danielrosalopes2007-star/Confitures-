@@ -24,6 +24,12 @@ export const CONFIG = {
   coins: { base: 20, perLevel: 5, perMoveLeft: 5 },  // pièces = base + niveau*perLevel + coups restants*perMoveLeft
   saveKey: "confitures-save-v1",
   levelsPerPage: 10,             // niveaux par page de la carte
+  // Sons : tous fabriqués en code (src/sons/sons.js), aucun fichier audio
+  sound: {
+    effects: 0.5,                // volume des bruitages (0 à 1)
+    music: 0.16,                 // volume de la musique (0 à 1)
+    tempo: 92,                   // vitesse de la musique (battements par minute)
+  },
   // Ma confiturerie : éléments à construire dans l'ordre, avec leurs prix et bonus
   shop: {
     hardLevelFrom: 6,            // "niveau difficile" = à partir de ce numéro, sauf niveaux repos

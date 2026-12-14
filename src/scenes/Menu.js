@@ -5,7 +5,7 @@ import { CONFIG } from "../config.js";
 import { ctx, W, H, now, buttons, U } from "../dessin/ecran.js";
 import { orchardBg, clouds } from "../dessin/decor.js";
 import { drawFruit } from "../dessin/fruits.js";
-import { text, title, button, coinPill } from "../dessin/interface.js";
+import { text, title, button, coinPill, soundButtons } from "../dessin/interface.js";
 import { EcranScene } from "./EcranScene.js";
 
 export class Menu extends EcranScene {
@@ -15,6 +15,7 @@ export class Menu extends EcranScene {
     ctx.drawImage(orchardBg(), 0, 0, W, H);
     clouds();
     coinPill(W - 16, 16, u*.9);
+    soundButtons(u);
     title("Confitures", W/2, H*.19, 60*u);
     text("Trie les fruits, remplis les bocaux", W/2, H*.19 + 56*u, 19*u, C.ink, "center", 600);
     // les fruits qui sautillent

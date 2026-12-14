@@ -4,7 +4,7 @@
    ===================================================================== */
 import { CONFIG } from "../config.js";
 
-export const freshSave = () => ({ coins: 0, unlocked: 1, stars: [], built: [], lastDaily: "", styles: {}, owned: {} });
+export const freshSave = () => ({ coins: 0, unlocked: 1, stars: [], built: [], lastDaily: "", styles: {}, owned: {}, sound: true, music: true });
 
 const defaultStorage = () => (typeof localStorage !== "undefined" ? localStorage : null);
 
@@ -15,6 +15,8 @@ export function loadSave(storage = defaultStorage()){
   if (!Array.isArray(save.built)) save.built = [];
   if (!save.styles || typeof save.styles !== "object") save.styles = {};
   if (!save.owned || typeof save.owned !== "object") save.owned = {};
+  if (typeof save.sound !== "boolean") save.sound = true;
+  if (typeof save.music !== "boolean") save.music = true;
   return save;
 }
 

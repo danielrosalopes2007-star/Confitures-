@@ -3,6 +3,7 @@
 ## Jeu
 - **Confitures** : idée, réglages et prototype par l'auteur du dépôt.
 - Tous les dessins (fruits, bocaux, décor, confiturerie) sont faits en code dans `src/dessin/`, sans image externe.
+- Tous les sons et la musique sont fabriqués en code dans `src/sons/sons.js` (Web Audio), sans fichier audio externe.
 
 ## Outils et ressources utilisés
 | Quoi | Rôle | Licence |
