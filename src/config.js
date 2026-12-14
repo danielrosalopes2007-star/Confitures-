@@ -26,9 +26,12 @@ export const CONFIG = {
   levelsPerPage: 10,             // niveaux par page de la carte
   // Sons : tous fabriqués en code (src/sons/sons.js), aucun fichier audio
   sound: {
-    effects: 0.5,                // volume des bruitages (0 à 1)
-    music: 0.16,                 // volume de la musique (0 à 1)
-    tempo: 92,                   // vitesse de la musique (battements par minute)
+    effects: 0.35,               // volume des bruitages (0 à 1)
+    music: 0.11,                 // volume de la musique (0 à 1)
+    tempo: 72,                   // vitesse de la musique lo-fi (battements par minute)
+    reverb: 0.28,                // écho de la pièce (0 = sec, 1 = cathédrale)
+    softness: 4200,              // douceur : on coupe les aigus au-dessus de ce nombre (Hz)
+    crackle: 0.5,                // grésillement de vinyle dans la musique (0 = aucun)
   },
   // Ma confiturerie : éléments à construire dans l'ordre, avec leurs prix et bonus
   shop: {
