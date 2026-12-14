@@ -8,7 +8,8 @@ L'auteur est **débutant** : explique toujours **simplement, en français**, san
 - Tous les réglages sont dans `src/config.js` (CONFIG). Ne mets pas de chiffres de réglage ailleurs.
 - `src/systems/` = calculs purs (règles du tri, niveaux, pièces, sauvegarde) : **pas de dessin, pas de Phaser**, et chaque changement a son test dans `tests/`.
 - `src/dessin/` = le dessin (copié du prototype). `src/scenes/` = les écrans : Menu, Carte, Niveau, Confiturerie.
-- Un nouveau niveau doit rester **faisable** (le test `tests/niveaux.test.js` le vérifie).
+- Un nouveau niveau doit rester **faisable** (le test `tests/niveaux.test.js` le vérifie). Garde 1 niveau « repos » sur 4.
+- La carte montre `levelsPerPage` niveaux par page (flèches ‹ › pour changer de page).
 - Garde la clé de sauvegarde `confitures-save-v1`, sinon les joueurs perdent leur progression.
 - Toute image, tout son ou toute police ajoutés vont dans `assets/`, avec une ligne dans `CREDITS.md`.
 - `prototype/prototype.html` est le modèle d'origine : on n'y touche pas.
@@ -19,6 +20,7 @@ L'auteur est **débutant** : explique toujours **simplement, en français**, san
 - `npm test` : lance les tests automatiques.
 - `npm run build` : prépare la version web dans `dist/`.
 - `npm run capture` : prend des captures du jeu et vérifie la console.
+- `npm run niveaux -- 51 60` : propose de nouveaux niveaux (ici 51 à 60), déjà vérifiés, à recopier dans `src/config.js`.
 
 ## Comment vérifier (à faire avant chaque enregistrement)
 1. `npm test` → tous les tests doivent passer.

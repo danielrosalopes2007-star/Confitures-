@@ -9,20 +9,26 @@ import { text, title, button, coinPill, star } from "../dessin/interface.js";
 import { shopIcon } from "../dessin/boutique.js";
 import { save, resetSave } from "../systems/sauvegarde.js";
 import { dailyReady } from "../systems/pieces.js";
-import { verified, movesOf } from "../systems/niveaux.js";
+import { verified, movesOf, pageOf, pageCount } from "../systems/niveaux.js";
 import { EcranScene } from "./EcranScene.js";
 
 let resetArmed = 0;
+let page = 0;   // page de la carte affichée
+const pages = () => pageCount(CONFIG.levels.length, CONFIG.levelsPerPage);
 
 export class Carte extends EcranScene {
   constructor(){ super("Carte"); }
+  // à l'ouverture : la page du niveau à jouer
+  demarrer(){ page = pageOf(save.unlocked - 1, CONFIG.levelsPerPage); }
   dessiner(){ drawMap(this); }
 }
 
+// les niveaux de la page affichée (i = numéro du niveau à partir de 0)
 export function mapNodes(){
-  const n = CONFIG.levels.length, u = U(), top = 190*u, bot = H - 190*u;
+  const per = CONFIG.levelsPerPage, first = page*per, n = Math.min(per, CONFIG.levels.length - first);
+  const u = U(), top = 190*u, bot = H - 190*u;
   const out = [];
-  for (let i = 0; i < n; i++){ const t = i/(n-1); out.push({ x: W/2 + Math.sin(i*1.25) * Math.min(W*.3, 230), y: bot - t*(bot-top) }); }
+  for (let k = 0; k < n; k++){ const i = first + k, t = k/(per-1); out.push({ i, x: W/2 + Math.sin(i*1.25) * Math.min(W*.3, 230), y: bot - t*(bot-top) }); }
   return out;
 }
 function drawMap(scene){
@@ -32,12 +38,19 @@ function drawMap(scene){
   title("Confitures", W/2, 64*u, 48*u);
   text("Trie les fruits, remplis les bocaux", W/2, 108*u, 18*u, C.ink, "center", 600);
   coinPill(W - 16, 16, u*.9);
+  if (pages() > 1){
+    const lbl = `Verger ${page + 1} sur ${pages()}`;
+    ctx.font = `700 ${15*u}px ${CONFIG.font}`; const lw = ctx.measureText(lbl).width + 28*u;
+    ctx.fillStyle = "rgba(255,255,255,.85)"; rrect(ctx, W/2 - lw/2, 126*u, lw, 26*u, 13*u); ctx.fill();
+    text(lbl, W/2, 139*u + 1, 15*u, C.ink, "center", 700);
+  }
   const nodes = mapNodes();
   ctx.lineCap = "round"; ctx.lineJoin = "round";
   ctx.strokeStyle = "rgba(90,140,110,.25)"; ctx.lineWidth = 26*u; ctx.beginPath(); nodes.forEach((p,i) => i ? ctx.lineTo(p.x,p.y+4) : ctx.moveTo(p.x,p.y+4)); ctx.stroke();
   ctx.strokeStyle = C.path; ctx.lineWidth = 22*u; ctx.beginPath(); nodes.forEach((p,i) => i ? ctx.lineTo(p.x,p.y) : ctx.moveTo(p.x,p.y)); ctx.stroke();
   ctx.strokeStyle = "#ffd0de"; ctx.lineWidth = 4*u; ctx.setLineDash([2*u,14*u]); ctx.stroke(); ctx.setLineDash([]);
-  nodes.forEach((p, i) => {
+  nodes.forEach(p => {
+    const i = p.i;
     const L = CONFIG.levels[i], open = i < save.unlocked, cur = i === save.unlocked-1;
     const R = 30*u*(cur ? 1+Math.sin(now*4)*.06 : 1);
     ctx.fillStyle = "rgba(60,120,90,.22)"; ctx.beginPath(); ctx.ellipse(p.x, p.y+R*.85, R*.9, R*.25, 0,0,Math.PI*2); ctx.fill();
@@ -68,6 +81,10 @@ function drawMap(scene){
   button("Ma confiturerie", sbx, sby, sbw, 50*u, () => scene.scene.start("Confiturerie"), { size: 21*u });
   buttons[buttons.length-1].id = "confiturerie";
   shopIcon(sbx + 30*u, sby + 25*u, 15*u);
+  // flèches pour changer de page
+  const ab = 46*u, ay = sby + 25*u - ab/2;
+  if (page > 0){ button("‹", 14, ay, ab, ab, () => { page--; }, { bg: C.button2, fg: C.ink, size: 30*u }); buttons[buttons.length-1].id = "page-precedente"; }
+  if (page < pages() - 1){ button("›", W - 14 - ab, ay, ab, ab, () => { page++; }, { bg: C.button2, fg: C.ink, size: 30*u }); buttons[buttons.length-1].id = "page-suivante"; }
   if (dailyReady(save)){ const bx = sbx + sbw - 8*u, by = sby + 4*u; circle(ctx, bx, by, 11*u); ctx.fillStyle = "#ff4d6d"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); text("!", bx, by + 1, 14*u, "#fff", "center", 700); }
   text(msg, W/2, H - 64*u, 14*u, "#3d7a62", "center", 600);
   const lbl = resetArmed > now ? "Touche encore pour effacer" : "Effacer la progression";

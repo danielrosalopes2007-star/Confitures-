@@ -1,7 +1,7 @@
 // Tests des niveaux (src/systems/niveaux.js)
 import { describe, it, expect } from "vitest";
 import { CONFIG } from "../src/config.js";
-import { movesOf, isHard, solveLevel, checkLevel, goalText, missingText } from "../src/systems/niveaux.js";
+import { movesOf, isHard, solveLevel, checkLevel, goalText, missingText, pageOf, pageCount } from "../src/systems/niveaux.js";
 import { CAP } from "../src/systems/regles.js";
 
 describe("chaque niveau est faisable", () => {
@@ -58,5 +58,20 @@ describe("textes d'objectif", () => {
   });
   it("dit ce qui manque", () => {
     expect(missingText(["ffff", "m"], [["f", 1], ["m", 2]])).toBe("2 confitures de myrtilles");
+  });
+});
+
+describe("pages de la carte", () => {
+  it("10 niveaux par page", () => {
+    expect(pageCount(50, 10)).toBe(5);
+    expect(pageCount(51, 10)).toBe(6);
+    expect(pageCount(0, 10)).toBe(1);
+    expect(pageOf(0, 10)).toBe(0);
+    expect(pageOf(9, 10)).toBe(0);
+    expect(pageOf(10, 10)).toBe(1);
+  });
+  it("le jeu a bien 50 niveaux, avec un niveau repos sur 4", () => {
+    expect(CONFIG.levels.length).toBe(50);
+    CONFIG.levels.forEach((L, i) => { if ((i + 1) % 4 === 0) expect(L.rest, `niveau ${i + 1}`).toBe(true); });
   });
 });

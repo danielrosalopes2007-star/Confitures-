@@ -23,6 +23,7 @@ export const CONFIG = {
   font: "Fredoka, 'Avenir Next', 'Trebuchet MS', sans-serif",
   coins: { base: 20, perLevel: 5, perMoveLeft: 5 },  // pièces = base + niveau*perLevel + coups restants*perMoveLeft
   saveKey: "confitures-save-v1",
+  levelsPerPage: 10,             // niveaux par page de la carte
   // Ma confiturerie : éléments à construire dans l'ordre, avec leurs prix et bonus
   shop: {
     hardLevelFrom: 6,            // "niveau difficile" = à partir de ce numéro, sauf niveaux repos
@@ -80,6 +81,47 @@ export const CONFIG = {
     { jars: ["m","rrfc","cffc","cmmm","rf"],   goal: [["f",1],["c",1]],  moves: 14 },
     { jars: ["oc","oko","","cck","co"],        goal: [["o",1]],          moves: 9,  rest: true },
     { jars: ["momf","m","ommo","mfm","mf"],    goal: [["m",2]],          moves: 15 },
-    { jars: ["fomm","fcoc","kcfo","mm","kf"],  goal: [["f",1],["m",1]],  moves: 15 }
+    { jars: ["fomm","fcoc","kcfo","mm","kf"],  goal: [["f",1],["m",1]],  moves: 15 },
+    // niveaux 11 à 50 : fabriqués par outils/generer-niveaux.mjs (graine 2026), tous vérifiés par le solveur
+    { jars: ["ofc","ofc","comc","moom","cf"],          goal: [["*",2]],         moves: 14 },   // 11 (minimum 12)
+    { jars: ["c","fc","c","cffm","fm"],                goal: [["f",1]],         moves: 11, rest: true },   // 12 (minimum 7)
+    { jars: ["mm","mcof","mfmm","mfmo","cm"],          goal: [["m",2]],         moves: 15 },   // 13 (minimum 13)
+    { jars: ["omfm","ofcc","of","ofm","fo"],           goal: [["o",1]],         moves: 15 },   // 14 (minimum 13)
+    { jars: ["ofco","ofmf","fcfm","cfoc",""],          goal: [["*",2]],         moves: 15 },   // 15 (minimum 13)
+    { jars: ["cfcm","c","mfcm","cf","cf"],             goal: [["c",1]],         moves: 10, rest: true },   // 16 (minimum 6)
+    { jars: ["mf","offm","cfff","fcof","fm"],          goal: [["f",2]],         moves: 16 },   // 17 (minimum 14)
+    { jars: ["ocff","co","mo","omfm","ofmf"],          goal: [["o",1]],         moves: 16 },   // 18 (minimum 14)
+    { jars: ["oco","fcm","mcfm","of","cfoo"],          goal: [["*",2]],         moves: 16 },   // 19 (minimum 14)
+    { jars: ["cfc","f","cmc","mcm","m"],               goal: [["c",1]],         moves: 10, rest: true },   // 20 (minimum 6)
+    { jars: ["fmff","ff","cf","cofo","fmfo"],          goal: [["f",2]],         moves: 17 },   // 21 (minimum 15)
+    { jars: ["f","fomo","fco","mcoc","fmfm"],          goal: [["f",1]],         moves: 17 },   // 22 (minimum 15)
+    { jars: ["ofmf","moom","cc","ccfo","om"],          goal: [["m",1],["o",1]], moves: 17 },   // 23 (minimum 15)
+    { jars: ["","mcfm","mmcc","mfc","ff"],             goal: [["m",1]],         moves: 10, rest: true },   // 24 (minimum 6)
+    { jars: ["o","occ","cfco","moff","mokk"],          goal: [["c",1],["o",1]], moves: 17 },   // 25 (minimum 15)
+    { jars: ["mkk","ooff","mm","mcmc","kfmo","koc"],   goal: [["k",1]],         moves: 19 },   // 26 (minimum 17)
+    { jars: ["fcfc","fk","fcm","ofc","mkkc","foko"],   goal: [["c",1],["f",1]], moves: 18 },   // 27 (minimum 16)
+    { jars: ["mcf","f","ff","cmf","mmff"],             goal: [["m",1]],         moves: 11, rest: true },   // 28 (minimum 7)
+    { jars: ["cfo","ofok","cfc","mcf","ock","mcom"],   goal: [["*",3]],         moves: 19 },   // 29 (minimum 17)
+    { jars: ["fkkm","ommc","","mfoo","mcfk","fcoo"],   goal: [["f",1]],         moves: 18 },   // 30 (minimum 17)
+    { jars: ["ofm","mff","kmco","ok","kocm","kmok"],   goal: [["o",1],["m",1]], moves: 19 },   // 31 (minimum 18)
+    { jars: ["fcc","fm","m","ooc","mcf"],              goal: [["c",1]],         moves: 10, rest: true },   // 32 (minimum 6)
+    { jars: ["ock","m","mkoo","cmof","ccmf","k"],      goal: [["*",3]],         moves: 21 },   // 33 (minimum 20)
+    { jars: ["fcf","omc","fof","momm","omkf","k"],     goal: [["o",1]],         moves: 21 },   // 34 (minimum 20)
+    { jars: ["kkof","com","coff","f","ckc","kcmo"],    goal: [["k",1],["o",1]], moves: 19 },   // 35 (minimum 18)
+    { jars: ["cm","ffmo","o","cm","om"],               goal: [["m",1]],         moves: 11, rest: true },   // 36 (minimum 7)
+    { jars: ["fc","mcoc","cmf","fomm","ckok","fko"],   goal: [["*",3]],         moves: 20 },   // 37 (minimum 19)
+    { jars: ["frrf","cfoo","crm","rmk","rok","fk"],    goal: [["*",2]],         moves: 20 },   // 38 (minimum 19)
+    { jars: ["rkf","kf","kocm","frco","fkm","mmof"],   goal: [["k",1],["f",1]], moves: 21 },   // 39 (minimum 20)
+    { jars: ["mf","o","of","cff","fcm"],               goal: [["f",1]],         moves: 10, rest: true },   // 40 (minimum 6)
+    { jars: ["fcko","","fkr","rmck","ooro","kmrm"],    goal: [["*",3]],         moves: 21 },   // 41 (minimum 20)
+    { jars: ["kmoc","cor","cmo","kmr","mcmf","ff"],    goal: [["c",1],["m",1]], moves: 19 },   // 42 (minimum 18)
+    { jars: ["rmrm","mckc","fmk","rfo","crcr","rom"],  goal: [["*",3]],         moves: 21 },   // 43 (minimum 20)
+    { jars: ["f","om","ccmo","cmc","fmf"],             goal: [["m",1]],         moves: 13, rest: true },   // 44 (minimum 9)
+    { jars: ["ro","rcfc","mkf","omck","ofmk","kfo"],   goal: [["*",3]],         moves: 23 },   // 45 (minimum 22)
+    { jars: ["fkf","cr","rmkk","om","ofcc","rkfm"],    goal: [["f",1],["k",1]], moves: 17 },   // 46 (minimum 16)
+    { jars: ["rfor","rmk","coko","okr","km","ckfm"],   goal: [["*",3]],         moves: 23 },   // 47 (minimum 22)
+    { jars: ["f","cof","cm","mmfm","foc"],             goal: [["f",1]],         moves: 12, rest: true },   // 48 (minimum 8)
+    { jars: ["kro","cmk","cfm","kfmr","rmr","oofo"],   goal: [["*",3]],         moves: 21 },   // 49 (minimum 20)
+    { jars: ["cmrf","crm","mfr","ookc","cfk","mrc"],   goal: [["c",1],["m",1]], moves: 19 },   // 50 (minimum 18)
   ]
 };

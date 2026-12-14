@@ -47,6 +47,10 @@ export function verifyAll(i = 0){
   setTimeout(() => verifyAll(i+1), 0);
 }
 
+/* ---------- pages de la carte ---------- */
+export const pageCount = (nLevels, perPage) => Math.max(1, Math.ceil(nLevels / perPage));
+export const pageOf = (idx, perPage) => Math.floor(Math.max(0, idx) / perPage);
+
 /* ---------- textes ---------- */
 export const de = w => (/^[aeiouy]/i.test(w) ? "d'" : "de ") + w;
 export function goalText(goal){

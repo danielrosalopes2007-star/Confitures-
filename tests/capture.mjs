@@ -41,6 +41,9 @@ try {
   if (await scene() !== "Carte") throw new Error("la carte ne s'ouvre pas");
   await attendre(800);
   await photo("2-carte");
+  await toucher("page-suivante");
+  await photo("2b-carte-page-2");
+  await toucher("page-precedente");
 
   await toucher("niveau-1");
   if (await scene() !== "Niveau") throw new Error("le niveau 1 ne s'ouvre pas");
