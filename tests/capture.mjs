@@ -56,7 +56,9 @@ try {
   await photo("4-niveau-gagne");
   const son = await page.evaluate(() => window.__son());
   if (son !== "running") throw new Error("le son n'a pas démarré après les touchers (état : " + son + ")");
-  console.log("  son : actif");
+  const prets = await page.evaluate(() => window.__sonsPrets());
+  if (prets < 11) throw new Error("seulement " + prets + " sons chargés sur 11");
+  console.log("  son : actif, " + prets + " sons chargés");
 
   await toucher("confiturerie").catch(async () => { await page.evaluate(() => window.__game.scene.getScene("Niveau").scene.start("Carte")); await attendre(400); await toucher("confiturerie"); });
   if (await scene() !== "Confiturerie") throw new Error("la confiturerie ne s'ouvre pas");

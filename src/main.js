@@ -7,7 +7,7 @@ import Phaser from "phaser";
 import { CONFIG } from "./config.js";
 import { W, H, DPR, buttons, setSize, clearBgCache } from "./dessin/ecran.js";
 import { verifyAll } from "./systems/niveaux.js";
-import { debloquer, etat, enregistrer, nomsDesSons } from "./sons/sons.js";
+import { debloquer, etat, sonsPrets, enregistrer, nomsDesSons } from "./sons/sons.js";
 import { Menu } from "./scenes/Menu.js";
 import { Carte } from "./scenes/Carte.js";
 import { Niveau, jarCenters } from "./scenes/Niveau.js";
@@ -48,7 +48,8 @@ window.__game = game;
 window.__tap = id => { const b = buttons.find(b => b.id === id); if (b) b.onTap(); return !!b; };
 window.__jarCenters = jarCenters;
 window.__son = etat;
-window.__enregistrerSons = (noms = nomsDesSons(), duree, musique) => enregistrer(noms, duree, musique);
+window.__sonsPrets = sonsPrets;
+window.__enregistrerSons = (noms = nomsDesSons(), duree) => enregistrer(noms, duree);
 window.__scene = () => game.scene.getScenes(true).map(s => s.scene.key)[0];
 
 verifyAll();

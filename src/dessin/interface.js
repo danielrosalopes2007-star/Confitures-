@@ -95,11 +95,12 @@ export function burstConfetti(x, y, n, cols){
 }
 
 /* =====================================================================
-   BOUTONS SON ET MUSIQUE (en haut à gauche du menu et de la carte)
+   BOUTON SON (en haut à gauche du menu et de la carte)
+   (le dessin du bouton musique est gardé pour le jour où on ajoute une vraie musique)
    ===================================================================== */
 export function soundButtons(u){
   const r = 20*u, x = 14 + r;
-  [["sound", 16 + r], ["music", 16 + r*3 + 8*u]].forEach(([key, y]) => {
+  [["sound", 16 + r]].forEach(([key, y]) => {
     const on = save[key], C = CONFIG.colors;
     ctx.fillStyle = "rgba(90,61,92,.15)"; circle(ctx, x, y + 3, r); ctx.fill();
     ctx.fillStyle = on ? "rgba(255,255,255,.92)" : "rgba(255,255,255,.6)"; circle(ctx, x, y, r); ctx.fill();

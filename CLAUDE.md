@@ -8,7 +8,7 @@ L'auteur est **débutant** : explique toujours **simplement, en français**, san
 - Tous les réglages sont dans `src/config.js` (CONFIG). Ne mets pas de chiffres de réglage ailleurs.
 - `src/systems/` = calculs purs (règles du tri, niveaux, pièces, sauvegarde) : **pas de dessin, pas de Phaser**, et chaque changement a son test dans `tests/`.
 - `src/dessin/` = le dessin (copié du prototype). `src/scenes/` = les écrans : Menu, Carte, Niveau, Confiturerie.
-- `src/sons/sons.js` = bruitages et musique, fabriqués en code. Volumes et vitesse dans `CONFIG.sound`. Boutons son/musique en haut à gauche du menu et de la carte.
+- `src/sons/sons.js` = les bruitages : de **vrais enregistrements CC0** dans `assets/sons/` (pas de sons « synthé », l'auteur ne les aime pas). Volumes dans `CONFIG.sound`. Bouton son en haut à gauche du menu et de la carte. Pas de musique pour l'instant.
 - Un nouveau niveau doit rester **faisable** (le test `tests/niveaux.test.js` le vérifie). Garde 1 niveau « repos » sur 4.
 - La carte montre `levelsPerPage` niveaux par page (flèches ‹ › pour changer de page).
 - Garde la clé de sauvegarde `confitures-save-v1`, sinon les joueurs perdent leur progression.
@@ -26,7 +26,7 @@ L'auteur est **débutant** : explique toujours **simplement, en français**, san
 ## Comment vérifier (à faire avant chaque enregistrement)
 1. `npm test` → tous les tests doivent passer.
 2. `npm run capture` → ouvre le jeu en **390×844**, passe par le menu, la carte, le niveau 1 et la confiturerie,
-   enregistre les images dans `captures/`, vérifie que le son démarre, et doit afficher **« Aucune erreur dans la console »**.
+   enregistre les images dans `captures/`, vérifie que le son démarre et que les 11 sons sont chargés, et doit afficher **« Aucune erreur dans la console »**.
 3. Regarde les images de `captures/` pour vérifier que rien n'a bougé.
 
 ## Publication

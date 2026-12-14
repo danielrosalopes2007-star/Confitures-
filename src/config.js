@@ -24,14 +24,14 @@ export const CONFIG = {
   coins: { base: 20, perLevel: 5, perMoveLeft: 5 },  // pièces = base + niveau*perLevel + coups restants*perMoveLeft
   saveKey: "confitures-save-v1",
   levelsPerPage: 10,             // niveaux par page de la carte
-  // Sons : tous fabriqués en code (src/sons/sons.js), aucun fichier audio
+  // Sons : vrais enregistrements CC0, rangés dans assets/sons/ (voir CREDITS.md)
   sound: {
-    effects: 0.35,               // volume des bruitages (0 à 1)
-    music: 0.11,                 // volume de la musique (0 à 1)
-    tempo: 72,                   // vitesse de la musique lo-fi (battements par minute)
-    reverb: 0.28,                // écho de la pièce (0 = sec, 1 = cathédrale)
-    softness: 4200,              // douceur : on coupe les aigus au-dessus de ce nombre (Hz)
-    crackle: 0.5,                // grésillement de vinyle dans la musique (0 = aucun)
+    effects: 0.7,                // volume général des bruitages (0 à 1)
+    reverb: 0.12,                // petit écho de pièce (0 = aucun)
+    variation: 0.04,             // petite variation de hauteur à chaque son, pour ne pas lasser
+    // volume de chaque son (1 = tel qu'enregistré), pour qu'ils soient tous aussi doux
+    volumes: { clic: 0.35, prendre: 0.4, poser: 0.35, verre: 1.8, refus: 0.7, confiture: 1.2,
+               piece: 0.7, construire: 1.2, gagne: 1.3, confettis: 1.4, perdu: 1.0 },
   },
   // Ma confiturerie : éléments à construire dans l'ordre, avec leurs prix et bonus
   shop: {
