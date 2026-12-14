@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Confitures</title>
+<meta name="claude:search" content="Jeu de tri de fruits en 10 niveaux, pensé pour l'iPad en portrait, dans un style verger pastel. On touche un bocal puis un autre pour déplacer le fruit du dessus et remplir des bocaux d'un seul fruit qui deviennent des confitures, avec un nombre de coups limité. Carte des niveaux, pièces et une confiturerie à construire et à décorer. Jeu de type tri de couleurs, ball sort, water sort.">
+<style>
+/* police Fredoka, rangée dans assets/fonts (licence : assets/fonts/OFL.txt) */
+@font-face{font-family:Fredoka;font-weight:500;font-display:swap;src:url(./assets/fonts/fredoka-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Fredoka;font-weight:600;font-display:swap;src:url(./assets/fonts/fredoka-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Fredoka;font-weight:700;font-display:swap;src:url(./assets/fonts/fredoka-latin-700-normal.woff2) format("woff2")}
+html,body{margin:0;height:100%;background:#ffe3ec;overflow:hidden;overscroll-behavior:none}
+#jeu,canvas{display:block}
+canvas{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+<div id="jeu"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

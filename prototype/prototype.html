@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Confitures</title>
+<meta name="claude:search" content="Prototype jouable d'un puzzle de tri de fruits en 10 niveaux, pensé pour l'iPad en portrait, dans un style verger pastel. On touche un bocal puis un autre pour déplacer le fruit du dessus et remplir des bocaux d'un seul fruit qui deviennent des confitures, avec un nombre de coups limité. Fruits brillants façon bonbon, bocaux en verre à couvercle en tissu vichy posés sur un buffet menthe, confettis à la victoire, carte des niveaux, pièces sauvegardées et une boutique « Ma confiturerie » à construire avec les pièces pour gagner des bonus, et à décorer avec des styles, des murs et des sols. Jeu de type tri de couleurs, ball sort, water sort.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#ffe3ec;overflow:hidden;overscroll-behavior:none}
+canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+{
+/* =====================================================================
+   CONFIG : toutes les valeurs réglables du jeu
+   ===================================================================== */
+const CONFIG = {
+  capacity: 4,                   // fruits max par bocal
+  difficulty: {
+    movesMultiplier: 1.5,        // coups donnés = ceil(moves du niveau × ce nombre)
+  },
+  anim: {
+    flyTime: 0.34,               // vol d'un fruit (secondes, < 0.5)
+    liftTime: 0.10,              // soulever le fruit sélectionné
+    bounceTime: 0.32,            // petit saut à l'arrivée
+    bounceHeight: 0.45,          // hauteur du saut (× rayon du fruit)
+    jamTime: 0.5,                // les fruits fondent en confiture
+    glowTime: 1.3,               // le bocal brille quand il devient confiture
+    endDelay: 0.6,               // pause avant l'écran gagné/perdu
+    confettiCount: 140,          // confettis à la victoire
+    confettiGravity: 900,        // px/s²
+  },
+  jarMaxWidth: 84,               // largeur max d'un bocal (px CSS)
+  jarGapRatio: 0.34,             // espace entre bocaux (fraction de la largeur)
+  font: "Fredoka, 'Avenir Next', 'Trebuchet MS', sans-serif",
+  coins: { base: 20, perLevel: 5, perMoveLeft: 5 },  // pièces = base + niveau*perLevel + coups restants*perMoveLeft
+  saveKey: "confitures-save-v1",
+  // Ma confiturerie : éléments à construire dans l'ordre, avec leurs prix et bonus
+  shop: {
+    hardLevelFrom: 6,            // "niveau difficile" = à partir de ce numéro, sauf niveaux repos
+    items: [
+      { id: "comptoir", name: "Le comptoir",            price: 100, bonus: "+10% de pièces gagnées par niveau",      effect: { coinBonus: 0.10 } },
+      { id: "etagere",  name: "L'étagère à confitures", price: 120, bonus: "+2 coups au début de chaque niveau",     effect: { extraMoves: 2 } },
+      { id: "marmite",  name: "La marmite en cuivre",   price: 150, bonus: "+10% de pièces en plus",                 effect: { coinBonus: 0.10 } },
+      { id: "enseigne", name: "L'enseigne lumineuse",   price: 180, bonus: "Bonus du jour : +60 pièces, 1 fois par jour", effect: { daily: 60 } },
+      { id: "terrasse", name: "La terrasse fleurie",    price: 210, bonus: "+1 bocal vide dans les niveaux difficiles", effect: { extraJar: 1 } }
+    ],
+    // 3 styles par élément (+ murs et sol) : le 1er est gratuit, purement visuel
+    styles: {
+      comptoir: [{ id: "bois", name: "Bois clair", price: 0 }, { id: "marbre", name: "Marbre blanc", price: 50 }, { id: "rose", name: "Pastel rose", price: 80 }],
+      etagere:  [{ id: "rustique", name: "Bois rustique", price: 0 }, { id: "metal", name: "Métal noir", price: 50 }, { id: "fleurs", name: "Blanche à fleurs", price: 80 }],
+      marmite:  [{ id: "cuivre", name: "Cuivre", price: 0 }, { id: "fonte", name: "Fonte noire", price: 60 }, { id: "bleue", name: "Émaillée bleue", price: 90 }],
+      enseigne: [{ id: "neon", name: "Néon rose", price: 0 }, { id: "bois", name: "Bois peint", price: 70 }, { id: "ardoise", name: "Ardoise", price: 100 }],
+      terrasse: [{ id: "rouges", name: "Fleurs rouges", price: 0 }, { id: "lavande", name: "Lavande", price: 70 }, { id: "guirlandes", name: "Guirlandes", price: 100 }],
+      mur:      [{ id: "rose", name: "Rayures roses", price: 0 }, { id: "menthe", name: "Pois menthe", price: 50 }, { id: "lavande", name: "Fleurs lavande", price: 70 }],
+      sol:      [{ id: "damier", name: "Damier menthe", price: 0 }, { id: "parquet", name: "Parquet", price: 50 }, { id: "roses", name: "Carreaux roses", price: 70 }]
+    },
+    buildAnimTime: 1.2,          // rebond + étincelles à la construction
+    burstCount: 50,              // confettis lancés à la construction
+  },
+  colors: {
+    wall: "#ffe3ec", wallFlower: "#ffffff", wallFlower2: "#ffc7d8", wallDot: "#cdeffd",
+    buffet: "#a8e6cf", buffetDark: "#7ccfb2", buffetTop: "#c9f4e2", buffetEdge: "#5fb898", knob: "#ffd36b",
+    ink: "#5a3d5c", soft: "#9a7a98", card: "#ffffff", cardEdge: "#ffc2d6",
+    accent: "#ff6f9b", button: "#ff7aa2", buttonInk: "#ffffff", button2: "#fff0f5",
+    coin: "#ffd36b", coinDark: "#e8a93a",
+    lidCloth: "#ff9ebb", lidMetal: "#e9d8e6", glow: "#fff6c4",
+    sky: "#cdeffd", sky2: "#fde6f0", hill: "#bdebd3", hill2: "#9fdcbf", path: "#fff6dc", rest: "#7fd6b5", locked: "#d8cbd6",
+    confetti: ["#ff8fb1", "#ffd36b", "#8fd8ff", "#a8e6cf", "#c9a8ff", "#ffb38a"],
+    shopWall: "#ffeef3", shopStripe: "#ffe0ea", floorA: "#d9f5ea", floorB: "#ffffff", awningA: "#ff8fb1", awningB: "#ffffff",
+    wood: "#e7b98a", woodDark: "#c98f5e", copper: "#e2895a", copperDark: "#a9502a", enamel: "#fdf7f2"
+  },
+  // id d'une lettre : nom, pluriel, couleurs (couleur, ombre, confiture)
+  fruits: {
+    f: { name: "fraise",   plural: "fraises",   color: "#ff5c7c", dark: "#d8325a", jam: "#e8436b" },
+    m: { name: "myrtille", plural: "myrtilles", color: "#6b7cff", dark: "#4048c8", jam: "#5a5ad6" },
+    c: { name: "citron",   plural: "citrons",   color: "#ffe066", dark: "#e6b422", jam: "#ffd23f" },
+    o: { name: "orange",   plural: "oranges",   color: "#ffa94d", dark: "#e9792a", jam: "#ff9330" },
+    k: { name: "kiwi",     plural: "kiwis",     color: "#a8e063", dark: "#9a6b3f", jam: "#86c64a" },
+    r: { name: "raisin",   plural: "raisins",   color: "#b98bff", dark: "#7f4fd8", jam: "#9a62f0" }
+  },
+  // Bocaux : fruits du bas vers le haut. goal : [fruit, nombre] ("*" = n'importe quel fruit).
+  // moves = coups de base (minimum du solveur + marge) ; le jeu en donne moves × movesMultiplier.
+  // rest: true = niveau "repos" plus facile (1 niveau sur 4).
+  levels: [
+    { jars: ["ff","","f","mmf"],               goal: [["f",1]],          moves: 6 },
+    { jars: ["f","mff","mf","m"],              goal: [["f",1]],          moves: 7 },
+    { jars: ["fm","fmf","mmf",""],             goal: [["m",1]],          moves: 8 },
+    { jars: ["ccfm","fm","cc","ff"],           goal: [["c",1]],          moves: 8,  rest: true },
+    { jars: ["ccfc","mfm","","fmfm"],          goal: [["m",1]],          moves: 10 },
+    { jars: ["ofoc","m","ccm","mffc","mf"],    goal: [["*",2]],          moves: 12 },
+    { jars: ["m","rrfc","cffc","cmmm","rf"],   goal: [["f",1],["c",1]],  moves: 14 },
+    { jars: ["oc","oko","","cck","co"],        goal: [["o",1]],          moves: 9,  rest: true },
+    { jars: ["momf","m","ommo","mfm","mf"],    goal: [["m",2]],          moves: 15 },
+    { jars: ["fomm","fcoc","kcfo","mm","kf"],  goal: [["f",1],["m",1]],  moves: 15 }
+  ]
+};
+
+/* =====================================================================
+   RÈGLES + SOLVEUR (recherche en largeur du nombre minimal de coups)
+   ===================================================================== */
+const CAP = CONFIG.capacity;
+const movesOf = i => Math.ceil(CONFIG.levels[i].moves * CONFIG.difficulty.movesMultiplier);
+const isJam = s => s.length === CAP && s.split("").every(ch => ch === s[0]);
+function jamCounts(jars){ const c = {"*":0}; for (const s of jars) if (isJam(s)) { c[s[0]] = (c[s[0]]||0)+1; c["*"]++; } return c; }
+function goalMet(jars, goal){ const c = jamCounts(jars); return goal.every(([f,n]) => (c[f]||0) >= n); }
+// pourquoi un coup est refusé (null = coup permis)
+function moveError(jars, i, j){
+  const a = jars[i], b = jars[j];
+  if (!a.length) return "Ce bocal est vide.";
+  if (isJam(a) || isJam(b)) return "Cette confiture est fermée !";
+  if (b.length >= CAP) return "Ce bocal est plein.";
+  if (b.length && b[b.length-1] !== a[a.length-1]) return "Il faut le même fruit dessus, ou un bocal vide.";
+  return null;
+}
+function legalMoves(jars){
+  const out = [];
+  for (let i = 0; i < jars.length; i++) for (let j = 0; j < jars.length; j++)
+    if (i !== j && !moveError(jars, i, j)) out.push([i, j]);
+  return out;
+}
+function solveLevel(start, goal, maxDepth){
+  const key = js => js.slice().sort().join("|");
+  if (goalMet(start, goal)) return 0;
+  let frontier = [start]; const seen = new Set([key(start)]);
+  for (let d = 1; d <= maxDepth; d++){
+    const next = [];
+    for (const js of frontier) for (const [i,j] of legalMoves(js)){
+      const n = js.slice(); n[j] += n[i].slice(-1); n[i] = n[i].slice(0,-1);
+      const k = key(n); if (seen.has(k)) continue; seen.add(k);
+      if (goalMet(n, goal)) return d;
+      next.push(n);
+    }
+    if (!next.length) return -1;
+    frontier = next;
+  }
+  return -1;
+}
+// vérifie tous les niveaux au chargement, un par un pour ne pas bloquer l'écran
+const verified = [];
+function verifyAll(i = 0){
+  if (i >= CONFIG.levels.length){
+    console.table(CONFIG.levels.map((L,k)=>({niveau:k+1, repos:!!L.rest, coups:movesOf(k), minimum:verified[k], faisable:verified[k]>0 && verified[k]<=movesOf(k)})));
+    return;
+  }
+  const L = CONFIG.levels[i];
+  verified[i] = solveLevel(L.jars, L.goal, movesOf(i));
+  setTimeout(() => verifyAll(i+1), 0);
+}
+
+/* =====================================================================
+   SAUVEGARDE (pièces, niveau atteint, étoiles)
+   ===================================================================== */
+const freshSave = () => ({ coins: 0, unlocked: 1, stars: [], built: [], lastDaily: "", styles: {}, owned: {} });
+let save = freshSave();
+try { const s = JSON.parse(localStorage.getItem(CONFIG.saveKey)); if (s && typeof s.coins === "number") save = Object.assign(save, s); } catch(e){}
+if (!Array.isArray(save.built)) save.built = [];
+if (!save.styles || typeof save.styles !== "object") save.styles = {};
+if (!save.owned || typeof save.owned !== "object") save.owned = {};
+function persist(){ try { localStorage.setItem(CONFIG.saveKey, JSON.stringify(save)); } catch(e){} }
+// bonus cumulés des éléments construits
+function perks(){
+  const p = { coinBonus: 0, extraMoves: 0, daily: 0, extraJar: 0 };
+  for (const it of CONFIG.shop.items) if (save.built.includes(it.id)) for (const k in it.effect) p[k] += it.effect[k];
+  return p;
+}
+const isHard = i => !CONFIG.levels[i].rest && i + 1 >= CONFIG.shop.hardLevelFrom;
+const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth()+1) + "-" + d.getDate(); };
+const dailyReady = () => perks().daily > 0 && save.lastDaily !== todayKey();
+
+/* =====================================================================
+   TEXTES
+   ===================================================================== */
+const de = w => (/^[aeiouy]/i.test(w) ? "d'" : "de ") + w;
+function goalText(goal){
+  const parts = goal.map(([f,n], k) => {
+    if (f === "*") return n + (n>1 ? " confitures" : " confiture") + " de n'importe quel fruit";
+    const F = CONFIG.fruits[f];
+    return k === 0 ? `${n} ${n>1?"confitures":"confiture"} ${de(F.plural)}` : `${n} ${de(F.plural)}`;
+  });
+  return "Fais " + parts.join(" et ");
+}
+function missingText(jars, goal){
+  const c = jamCounts(jars);
+  return goal.filter(([f,n]) => (c[f]||0) < n).map(([f,n]) => {
+    const miss = n - (c[f]||0);
+    const what = f === "*" ? "" : " " + de(CONFIG.fruits[f].plural);
+    return `${miss} ${miss>1?"confitures":"confiture"}${what}`;
+  }).join(" et ");
+}
+
+/* =====================================================================
+   ÉTAT DU JEU
+   ===================================================================== */
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, now = 0, last = 0;
+let screen = "map";            // "map" | "game"
+let G = null;                  // partie en cours
+let buttons = [];              // zones touchables reconstruites à chaque image
+let resetArmed = 0;
+let confetti = [];
+
+function startLevel(idx){
+  const L = CONFIG.levels[idx], P = perks();
+  const jars = L.jars.slice();
+  const extraJar = isHard(idx) ? P.extraJar : 0;
+  for (let k = 0; k < extraJar; k++) jars.push("");
+  const movesStart = movesOf(idx) + P.extraMoves;
+  G = { idx, jars, movesStart, movesLeft: movesStart, sel: -1, selT: 0, minTop: 0,
+        flight: null, bounce: null, shake: {}, jamAnim: {}, toast: null, end: null, endAt: 0, result: null };
+  confetti = [];
+  screen = "game";
+  const bonus = [];
+  if (P.extraMoves) bonus.push(`+${P.extraMoves} coups`);
+  if (extraJar) bonus.push(`+${extraJar} bocal vide`);
+  if (bonus.length) toast("Bonus de ta confiturerie : " + bonus.join(" et ") + " !");
+}
+
+/* =====================================================================
+   MISE EN PAGE
+   ===================================================================== */
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 3);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
+  bgCache = {};
+}
+let bgCache = {};
+window.addEventListener("resize", resize); resize();
+
+const U = () => Math.min(W / 420, H / 760, 1.9);   // unité d'échelle pour textes et boutons
+
+function jarLayout(n, minTop = 0){
+  const u = Math.min(U(), 1.15);
+  const avail = Math.min(W, 760) - 40;
+  const jw = Math.min(CONFIG.jarMaxWidth * Math.max(u,0.8), avail / (n + (n-1)*CONFIG.jarGapRatio));
+  const gap = jw * CONFIG.jarGapRatio;
+  const r = jw * 0.37, step = r * 1.98, pad = jw * 0.1;
+  const bodyH = step * CAP + pad * 2;
+  const total = n*jw + (n-1)*gap, x0 = (W - total) / 2;
+  const bottom = Math.max(H * 0.68, minTop + bodyH + r*2.6);
+  const out = [];
+  for (let i = 0; i < n; i++){
+    const x = x0 + i*(jw+gap);
+    out.push({ x, w: jw, top: bottom - bodyH, bottom, r, step, pad, cx: x + jw/2 });
+  }
+  return out;
+}
+const slotPos = (J, k) => ({ x: J.cx, y: J.bottom - J.pad - J.r - k*J.step });
+const liftPos = J => ({ x: J.cx, y: J.top - J.r*1.7 - J.w*0.3 });
+
+/* =====================================================================
+   OUTILS DE DESSIN
+   ===================================================================== */
+function circle(c,x,y,r){ c.beginPath(); c.arc(x,y,r,0,Math.PI*2); }
+function rrect(c,x,y,w,h,r){ c.beginPath(); c.roundRect(x,y,w,h,r); }
+function mix(hex, k, to = 255){
+  const n = parseInt(hex.slice(1),16), r=n>>16, g=n>>8&255, b=n&255, f = v => Math.round(v+(to-v)*k);
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1),16); return `rgba(${n>>16},${n>>8&255},${n&255},${a})`; };
+const easeOut = t => 1 - (1-t)*(1-t);
+const easeInOut = t => t<.5 ? 2*t*t : 1 - Math.pow(-2*t+2,2)/2;
+function offscreen(w, h){ const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w*DPR)); c.height = Math.max(1, Math.ceil(h*DPR)); const x = c.getContext("2d"); x.scale(DPR, DPR); return [c, x]; }
+
+/* =====================================================================
+   FRUITS : dessinés une fois dans une petite image (cache), puis copiés
+   ===================================================================== */
+const fruitCache = {};
+function fruitSprite(id, r){
+  const R = Math.max(8, Math.ceil(r/6)*6), key = id + R + "_" + DPR;
+  if (fruitCache[key]) return fruitCache[key];
+  const S = R*3, [c, x] = offscreen(S, S);
+  x.translate(S/2, S/2);
+  paintFruit(x, id, R);
+  return fruitCache[key] = { c, R, S };
+}
+function paintFruit(x, id, r){
+  const F = CONFIG.fruits[id];
+  x.save();
+  if (id === "c") x.scale(1.1, 0.96);
+  if (id === "k"){
+    // kiwi coupé : peau duveteuse, chair dégradée, rayons, pépins, cœur
+    const g0 = x.createRadialGradient(-r*.3,-r*.3,r*.2,0,0,r); g0.addColorStop(0,"#c2905e"); g0.addColorStop(1,"#7a4f2a");
+    circle(x,0,0,r); x.fillStyle = g0; x.fill();
+    x.strokeStyle = "rgba(255,230,190,.35)"; x.lineWidth = r*.03;
+    for (let a=0;a<40;a++){ const t=a/40*Math.PI*2; x.beginPath(); x.moveTo(Math.cos(t)*r*.9,Math.sin(t)*r*.9); x.lineTo(Math.cos(t)*r*1.02,Math.sin(t)*r*1.02); x.stroke(); }
+    const g = x.createRadialGradient(0,0,r*.15,0,0,r*.86); g.addColorStop(0,"#f4ffd0"); g.addColorStop(.35,"#c8f07a"); g.addColorStop(1,F.color);
+    circle(x,0,0,r*.86); x.fillStyle = g; x.fill();
+    x.strokeStyle = "rgba(255,255,255,.45)"; x.lineWidth = r*.025;
+    for (let a=0;a<24;a++){ const t=a/24*Math.PI*2; x.beginPath(); x.moveTo(Math.cos(t)*r*.25,Math.sin(t)*r*.25); x.lineTo(Math.cos(t)*r*.8,Math.sin(t)*r*.8); x.stroke(); }
+    x.fillStyle = "#2d1c10";
+    for (let a=0;a<14;a++){ const t=a/14*Math.PI*2; x.beginPath(); x.ellipse(Math.cos(t)*r*.42,Math.sin(t)*r*.42,r*.045,r*.09,t+Math.PI/2,0,Math.PI*2); x.fill(); }
+    circle(x,0,0,r*.2); x.fillStyle = "#fbffe6"; x.fill();
+  } else {
+    // corps : dégradé bonbon + contour doux
+    const g = x.createRadialGradient(-r*.35,-r*.45,r*.05,0,0,r*1.05);
+    g.addColorStop(0, mix(F.color,.55)); g.addColorStop(.55, F.color); g.addColorStop(1, F.dark);
+    circle(x,0,0,r); x.fillStyle = g; x.fill();
+    // lumière rebondie en bas à droite
+    x.save(); circle(x,0,0,r); x.clip();
+    const g2 = x.createRadialGradient(r*.55,r*.7,0,r*.55,r*.7,r*.8); g2.addColorStop(0,"rgba(255,255,255,.35)"); g2.addColorStop(1,"rgba(255,255,255,0)");
+    x.fillStyle = g2; x.fillRect(-r,-r,2*r,2*r);
+    // ombre interne sous la couronne
+    const g3 = x.createLinearGradient(0,-r,0,-r*.5); g3.addColorStop(0, rgba("#000000",.12)); g3.addColorStop(1,"rgba(0,0,0,0)");
+    x.fillStyle = g3; x.fillRect(-r,-r,2*r,r);
+    // détails propres à chaque fruit
+    if (id === "f"){
+      for (let k=0;k<16;k++){ const t=k*2.399, d=Math.sqrt((k+.5)/16)*r*.82, px=Math.cos(t)*d, py=Math.sin(t)*d*.9+r*.05;
+        if (py < -r*.55) continue;
+        x.fillStyle = rgba("#8a0f2e",.35); x.beginPath(); x.ellipse(px,py+r*.02,r*.05,r*.075,0,0,Math.PI*2); x.fill();
+        x.fillStyle = "#ffe9a8"; x.beginPath(); x.ellipse(px,py,r*.035,r*.06,0,0,Math.PI*2); x.fill(); }
+    }
+    if (id === "o" || id === "c"){
+      x.fillStyle = "rgba(255,255,255,.22)";
+      for (let k=0;k<40;k++){ const t=k*2.399, d=Math.sqrt((k+.5)/40)*r*.95; circle(x,Math.cos(t)*d,Math.sin(t)*d,r*.025); x.fill(); }
+    }
+    if (id === "m"){ x.fillStyle = "rgba(230,235,255,.22)"; x.beginPath(); x.ellipse(r*.1,r*.2,r*.8,r*.6,0,0,Math.PI*2); x.fill(); }
+    if (id === "r"){ x.fillStyle = "rgba(255,255,255,.12)"; circle(x,r*.3,r*.35,r*.45); x.fill(); }
+    x.restore();
+    x.strokeStyle = rgba(F.dark.startsWith("#")?F.dark:"#000000", .5); x.lineWidth = r*.05; circle(x,0,0,r*.975); x.stroke();
+    // reflets brillants
+    x.fillStyle = "rgba(255,255,255,.85)"; x.beginPath(); x.ellipse(-r*.4,-r*.46,r*.24,r*.13,-.65,0,Math.PI*2); x.fill();
+    x.fillStyle = "rgba(255,255,255,.9)"; circle(x,-r*.12,-r*.62,r*.05); x.fill();
+    // couronnes, feuilles, queues
+    if (id === "f"){
+      for (const a of [-1.1,-.55,0,.55,1.1]){ x.save(); x.translate(0,-r*.86); x.rotate(a);
+        const lg = x.createLinearGradient(0,0,0,-r*.42); lg.addColorStop(0,"#2f9e4f"); lg.addColorStop(1,"#6fdc7f");
+        x.fillStyle = lg; x.beginPath(); x.ellipse(0,-r*.17,r*.1,r*.24,0,0,Math.PI*2); x.fill(); x.restore(); }
+      x.fillStyle = "#3a8f4a"; rrect(x,-r*.04,-r*1.22,r*.08,r*.26,r*.04); x.fill();
+    }
+    if (id === "o" || id === "c"){
+      x.fillStyle = "#7a5a2a"; circle(x, id === "c" ? -r*.98 : 0, id === "c" ? 0 : -r*.95, r*.07); x.fill();
+    }
+    if (id === "o" || id === "r"){
+      x.save(); x.translate(r*.08,-r*.98); x.rotate(.7);
+      const lg = x.createLinearGradient(0,-r*.2,r*.5,0); lg.addColorStop(0,"#5ccf6a"); lg.addColorStop(1,"#2f9e4f");
+      x.fillStyle = lg; x.beginPath(); x.ellipse(r*.25,0,r*.26,r*.12,0,0,Math.PI*2); x.fill();
+      x.strokeStyle = "rgba(255,255,255,.5)"; x.lineWidth = r*.025; x.beginPath(); x.moveTo(r*.03,0); x.lineTo(r*.45,0); x.stroke(); x.restore();
+    }
+    if (id === "c"){ x.fillStyle = F.dark; x.beginPath(); x.ellipse(r*1.0,0,r*.09,r*.07,0,0,Math.PI*2); x.fill(); }
+    if (id === "m"){ x.fillStyle = F.dark; x.beginPath(); for (let a=0;a<10;a++){ const t=a/10*Math.PI*2-Math.PI/2, d=a%2? r*.08 : r*.19; x.lineTo(Math.cos(t)*d, -r*.76+Math.sin(t)*d*.55); } x.fill();
+      x.fillStyle = "#2a2a80"; circle(x,0,-r*.76,r*.05); x.fill(); }
+    if (id === "r"){ x.strokeStyle = "#6b7a3a"; x.lineWidth = r*.09; x.lineCap = "round"; x.beginPath(); x.moveTo(0,-r*.88); x.quadraticCurveTo(-r*.05,-r*1.2,-r*.25,-r*1.25); x.stroke(); }
+  }
+  x.restore();
+  // petit visage
+  const ey = id === "k" ? -r*.04 : r*.06, ex = r*.27;
+  x.fillStyle = "#3b2235"; for (const s of [-1,1]){ x.beginPath(); x.ellipse(s*ex, ey, r*.085, r*.11, 0, 0, Math.PI*2); x.fill(); }
+  x.fillStyle = "#fff"; for (const s of [-1,1]){ circle(x, s*ex - r*.03, ey - r*.045, r*.035); x.fill(); }
+  x.strokeStyle = "#3b2235"; x.lineWidth = Math.max(1, r*.065); x.lineCap = "round";
+  x.beginPath(); x.arc(0, ey + r*.1, r*.12, .18*Math.PI, .82*Math.PI); x.stroke();
+  x.fillStyle = "rgba(255,110,150,.45)"; for (const s of [-1,1]){ x.beginPath(); x.ellipse(s*r*.47, ey+r*.17, r*.11, r*.065, 0, 0, Math.PI*2); x.fill(); }
+}
+// dessine un fruit + son ombre portée ; sx/sy = écrasement pour les animations
+function drawFruit(id, x, y, r, sx = 1, sy = 1, shadow = true){
+  if (shadow){ ctx.fillStyle = "rgba(90,40,80,.16)"; ctx.beginPath(); ctx.ellipse(x + r*.08, y + r*.95, r*.72*sx, r*.16, 0, 0, Math.PI*2); ctx.fill(); }
+  const sp = fruitSprite(id, r), k = r / sp.R, s = sp.S * k;
+  ctx.save(); ctx.translate(x, y + r*(1-sy)); ctx.scale(sx, sy);
+  ctx.drawImage(sp.c, -s/2, -s/2, s, s);
+  ctx.restore();
+}
+
+/* =====================================================================
+   TISSU VICHY (motif à carreaux, par couleur)
+   ===================================================================== */
+const ginghamCache = {};
+function gingham(color, cell){
+  const key = color + cell + "_" + DPR;
+  if (ginghamCache[key]) return ginghamCache[key];
+  const [c, x] = offscreen(cell*2, cell*2);
+  x.fillStyle = "#fffafc"; x.fillRect(0,0,cell*2,cell*2);
+  x.fillStyle = rgba(color.startsWith("#")?color:"#ff9ebb", .45); x.fillRect(0,0,cell,cell*2); x.fillRect(0,0,cell*2,cell);
+  x.fillStyle = rgba(color.startsWith("#")?color:"#ff9ebb", .45); x.fillRect(0,0,cell,cell);
+  const p = ctx.createPattern(c, "repeat"); p.setTransform(new DOMMatrix().scale(1/DPR));
+  return ginghamCache[key] = p;
+}
+
+/* =====================================================================
+   BOCAUX
+   ===================================================================== */
+function drawJar(J, s, i){
+  const A = CONFIG.anim, jam = isJam(s);
+  let dx = 0;
+  const sh = G.shake[i]; if (sh){ const t = (now - sh)/0.3; if (t < 1) dx = Math.sin(t*Math.PI*6)*(1-t)*J.w*0.08; }
+  const x = J.x + dx, w = J.w, top = J.top, bot = J.bottom, rad = w*0.24, cx = J.cx + dx;
+  const selected = G.sel === i;
+  const ja = G.jamAnim[i];
+  const p = jam ? (ja ? Math.min(1, (now - ja)/A.jamTime) : 1) : 0;
+
+  // lueur quand le bocal devient confiture
+  if (jam && ja){
+    const t = (now - ja - A.jamTime*0.5) / A.glowTime;
+    if (t > 0 && t < 1){
+      const a = Math.sin(t*Math.PI);
+      const gr = ctx.createRadialGradient(cx, (top+bot)/2, w*.2, cx, (top+bot)/2, w*1.4);
+      gr.addColorStop(0, rgba("#fff6c4", .9*a)); gr.addColorStop(1, "rgba(255,246,196,0)");
+      ctx.fillStyle = gr; ctx.fillRect(cx - w*1.5, top - w, w*3, bot - top + w*2);
+      for (let k=0;k<7;k++){ const ang = k/7*Math.PI*2 + t*2, d = w*(.75 + .2*Math.sin(k*3+t*8)); sparkle(cx + Math.cos(ang)*d, (top+bot)/2 + Math.sin(ang)*d*1.3, w*.2*a*(0.7+0.3*Math.sin(k+t*20)), a); }
+    }
+  }
+  // ombre sur le buffet
+  ctx.fillStyle = "rgba(60,120,100,.28)"; ctx.beginPath(); ctx.ellipse(cx + w*.06, bot + 1, w*.56, w*.09, 0, 0, Math.PI*2); ctx.fill();
+  // halo de sélection
+  if (selected){ ctx.save(); ctx.shadowColor = "rgba(255,255,255,1)"; ctx.shadowBlur = 22; rrect(ctx, x, top, w, bot-top, rad); ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fill(); ctx.restore(); }
+  // verre arrière (transparence)
+  rrect(ctx, x, top, w, bot-top, rad);
+  const gb = ctx.createLinearGradient(x, 0, x+w, 0);
+  gb.addColorStop(0, "rgba(255,255,255,.42)"); gb.addColorStop(.3, "rgba(230,250,255,.18)"); gb.addColorStop(.7, "rgba(230,250,255,.14)"); gb.addColorStop(1, "rgba(255,255,255,.38)");
+  ctx.fillStyle = gb; ctx.fill();
+  // contenu
+  if (jam){
+    const F = CONFIG.fruits[s[0]];
+    const fillH = (bot - top - J.pad*1.4) * easeOut(p);
+    ctx.save(); rrect(ctx, x+2, top, w-4, bot-top-2, rad); ctx.clip();
+    const g = ctx.createLinearGradient(x, 0, x+w, 0);
+    g.addColorStop(0, F.dark); g.addColorStop(.35, F.jam); g.addColorStop(.6, mix(F.jam,.25)); g.addColorStop(1, F.dark);
+    ctx.fillStyle = g; ctx.fillRect(x, bot - fillH, w, fillH);
+    ctx.fillStyle = rgba("#ffffff", .3); ctx.beginPath(); ctx.ellipse(cx, bot - fillH, w*.5, w*.07, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.28)";
+    for (let k=0;k<7;k++){ const yy = bot - fillH*((k*37%100)/100) + 2; if (yy > bot-fillH+6) { circle(ctx, x + w*((k*53%80)/100+.1), yy, w*.045); ctx.fill(); } }
+    // reflet qui passe sur la confiture
+    const sweep = ((now*0.35 + i*0.21) % 1.6) - 0.3;
+    const sg = ctx.createLinearGradient(x + w*sweep - w*.3, 0, x + w*sweep + w*.3, 0);
+    sg.addColorStop(0,"rgba(255,255,255,0)"); sg.addColorStop(.5,"rgba(255,255,255,.28)"); sg.addColorStop(1,"rgba(255,255,255,0)");
+    ctx.fillStyle = sg; ctx.fillRect(x, bot-fillH, w, fillH);
+    ctx.restore();
+    if (p < 1) for (let k = 0; k < s.length; k++){ const P = slotPos(J, k); drawFruit(s[k], P.x+dx, P.y + p*J.r*0.8, J.r*(1-p*0.9), 1+p*.3, 1 - p*0.5, false); }
+  } else {
+    for (let k = 0; k < s.length; k++){
+      const isTop = k === s.length-1;
+      if (isTop && G.flight && G.flight.to === i) continue;                // encore en vol
+      if (isTop && selected){                                               // soulevé
+        const P0 = slotPos(J,k), P1 = liftPos(J), t = easeOut(Math.min(1,(now-G.selT)/A.liftTime));
+        const bob = Math.sin(now*6)*J.r*0.06*t;
+        drawFruit(s[k], P0.x+dx, P0.y+(P1.y-P0.y)*t+bob, J.r);
+        continue;
+      }
+      const P = slotPos(J,k);
+      if (isTop && G.bounce && G.bounce.jar === i){                         // petit saut à l'arrivée
+        const t = (now - G.bounce.t0) / A.bounceTime;
+        if (t < 1){
+          const hop = Math.abs(Math.sin(t*Math.PI*2)) * (1-t) * J.r * A.bounceHeight;
+          const squash = t < .12 || (t > .45 && t < .58) ? .12*(1-t) : 0;
+          drawFruit(s[k], P.x+dx, P.y - hop, J.r, 1+squash, 1-squash);
+          continue;
+        }
+      }
+      drawFruit(s[k], P.x+dx, P.y, J.r);
+    }
+  }
+  // verre avant : reflets, épaisseur du fond, bord
+  ctx.save();
+  rrect(ctx, x, top, w, bot-top, rad); ctx.clip();
+  const hl = ctx.createLinearGradient(x+w*.08, 0, x+w*.26, 0); hl.addColorStop(0,"rgba(255,255,255,.75)"); hl.addColorStop(1,"rgba(255,255,255,0)");
+  ctx.fillStyle = hl; rrect(ctx, x+w*.08, top+w*.2, w*.18, (bot-top)*.68, w*.09); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.45)"; rrect(ctx, x+w*.8, top+w*.35, w*.06, (bot-top)*.35, w*.03); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.ellipse(cx, bot - w*.04, w*.46, w*.08, 0, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+  rrect(ctx, x, top, w, bot-top, rad); ctx.strokeStyle = selected ? "#ffffff" : "rgba(255,255,255,.95)"; ctx.lineWidth = selected ? 4 : 2.5; ctx.stroke();
+  rrect(ctx, x+2.5, top+2.5, w-5, bot-top-5, rad*.9); ctx.strokeStyle = "rgba(120,180,200,.25)"; ctx.lineWidth = 1; ctx.stroke();
+  // col du bocal
+  const nw = w*.86, nx = cx - nw/2, nh = w*.16, ny = top - nh*.55;
+  rrect(ctx, nx, ny, nw, nh, nh*.4); ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 2; ctx.stroke();
+  // étiquette de confiture
+  if (jam && p > .55){
+    const F = CONFIG.fruits[s[0]];
+    ctx.globalAlpha = Math.min(1,(p-.55)/.45);
+    const lw = w*.84, lh = w*.5, ly = top + (bot-top)*0.42, lx = cx - lw/2;
+    ctx.fillStyle = "rgba(0,0,0,.12)"; rrect(ctx, lx+2, ly+3, lw, lh, lh*.3); ctx.fill();
+    rrect(ctx, lx, ly, lw, lh, lh*.3); ctx.fillStyle = "#fffaf3"; ctx.fill();
+    ctx.strokeStyle = F.dark; ctx.lineWidth = 1.5; ctx.setLineDash([3,2]); rrect(ctx, lx+3, ly+3, lw-6, lh-6, lh*.25); ctx.stroke(); ctx.setLineDash([]);
+    drawFruit(s[0], cx, ly + lh*.47, lh*.28, 1, 1, false);
+    ctx.globalAlpha = 1;
+  }
+  drawLid(cx, ny, w, jam && p > .3 ? CONFIG.fruits[s[0]] : null, jam ? Math.min(1,(p-.3)/.4) : 0);
+}
+// couvercle : capsule + carré de tissu vichy noué d'un ruban
+function drawLid(cx, ny, w, F, k){
+  const lw = w*1.02, lh = w*.2, lx = cx - lw/2, ly = ny - lh*.75;
+  rrect(ctx, lx, ly, lw, lh, lh*.4); ctx.fillStyle = CONFIG.colors.lidMetal; ctx.fill();
+  const color = F ? F.color : CONFIG.colors.lidCloth;
+  // tissu : un dôme + pans festonnés
+  const cw = w*1.26, top = ly - w*.16, hem = ly + lh*1.25;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx - cw/2, hem);
+  ctx.quadraticCurveTo(cx - cw*.52, top + w*.06, cx - cw*.3, top + w*.02);
+  ctx.quadraticCurveTo(cx, top - w*.06, cx + cw*.3, top + w*.02);
+  ctx.quadraticCurveTo(cx + cw*.52, top + w*.06, cx + cw/2, hem);
+  const n = 7; for (let k2 = n; k2 >= 0; k2--){ const px = cx - cw/2 + k2*cw/n; ctx.lineTo(px, hem + (k2%2 ? w*.1 : 0)); }
+  ctx.closePath();
+  ctx.fillStyle = gingham(color, Math.max(3, w*.075)); ctx.fill();
+  if (F && k < 1){ ctx.globalAlpha = 1 - k; ctx.fillStyle = gingham(CONFIG.colors.lidCloth, Math.max(3, w*.075)); ctx.fill(); ctx.globalAlpha = 1; }
+  const sh = ctx.createLinearGradient(cx - cw/2, 0, cx + cw/2, 0);
+  sh.addColorStop(0, "rgba(90,40,80,.22)"); sh.addColorStop(.35, "rgba(255,255,255,.15)"); sh.addColorStop(.65, "rgba(255,255,255,0)"); sh.addColorStop(1, "rgba(90,40,80,.25)");
+  ctx.fillStyle = sh; ctx.fill();
+  ctx.restore();
+  // ficelle + nœud
+  const ry = ly + lh*.8, rc = F ? F.dark : "#e0648d";
+  ctx.strokeStyle = rc; ctx.lineWidth = Math.max(2, w*.045); ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(cx - lw*.55, ry); ctx.quadraticCurveTo(cx, ry + w*.05, cx + lw*.55, ry); ctx.stroke();
+  ctx.fillStyle = rc;
+  for (const s of [-1,1]){ ctx.beginPath(); ctx.ellipse(cx + s*w*.09, ry + w*.01, w*.09, w*.055, s*.4, 0, Math.PI*2); ctx.fill(); }
+  ctx.beginPath(); ctx.moveTo(cx, ry); ctx.lineTo(cx - w*.08, ry + w*.17); ctx.moveTo(cx, ry); ctx.lineTo(cx + w*.07, ry + w*.18); ctx.stroke();
+  circle(ctx, cx, ry + w*.01, w*.04); ctx.fill();
+}
+function sparkle(x, y, r, a){
+  if (r <= 0) return;
+  ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.fillStyle = "#ffffff"; ctx.translate(x, y);
+  ctx.beginPath(); ctx.moveTo(0,-r); ctx.quadraticCurveTo(0,0,r,0); ctx.quadraticCurveTo(0,0,0,r); ctx.quadraticCurveTo(0,0,-r,0); ctx.quadraticCurveTo(0,0,0,-r); ctx.fill();
+  ctx.fillStyle = "#fff3a8"; circle(ctx,0,0,r*.25); ctx.fill();
+  ctx.restore();
+}
+
+/* =====================================================================
+   DÉCOR (dessiné une fois, puis réutilisé)
+   ===================================================================== */
+function kitchenBg(buffetY){
+  const key = "k" + Math.round(buffetY);
+  if (bgCache[key]) return bgCache[key];
+  const C = CONFIG.colors, u = U(), [c, x] = offscreen(W, H);
+  // papier peint à fleurs
+  x.fillStyle = C.wall; x.fillRect(0,0,W,H);
+  const step = 46*Math.max(u,.8);
+  for (let row = 0, y = 0; y < buffetY + step; row++, y += step*0.87){
+    for (let col = 0, px = (row%2)*step/2; px < W + step; col++, px += step){
+      if ((row + col) % 3 === 0){ flower(x, px, y, step*.16, (row+col)%2 ? C.wallFlower : C.wallFlower2); }
+      else { x.fillStyle = C.wallDot; circle(x, px, y, step*.05); x.fill(); }
+    }
+  }
+  // fenêtre ronde sur le verger (si la place le permet)
+  const wr = Math.min(W*.16, 90*u), wx = W - wr - 24*u, wy = buffetY - wr*2.9;
+  if (wy - wr > 300*u && W > 500){
+    circle(x, wx, wy, wr+8*u); x.fillStyle = "#ffffff"; x.fill();
+    x.save(); circle(x, wx, wy, wr); x.clip();
+    const sg = x.createLinearGradient(0, wy-wr, 0, wy+wr); sg.addColorStop(0, C.sky); sg.addColorStop(1, C.sky2); x.fillStyle = sg; x.fillRect(wx-wr, wy-wr, wr*2, wr*2);
+    x.fillStyle = C.hill2; x.beginPath(); x.ellipse(wx, wy+wr*1.1, wr*1.5, wr*.7, 0, 0, Math.PI*2); x.fill();
+    tree(x, wx - wr*.35, wy + wr*.25, wr*.32, "#ff8fb1"); tree(x, wx + wr*.4, wy + wr*.35, wr*.26, "#ffb38a");
+    x.restore();
+    x.strokeStyle = "#ffffff"; x.lineWidth = 5*u; x.beginPath(); x.moveTo(wx-wr, wy); x.lineTo(wx+wr, wy); x.moveTo(wx, wy-wr); x.lineTo(wx, wy+wr); x.stroke();
+  }
+  // guirlande de fanions
+  const fy = -2*u; x.strokeStyle = "#ffffff"; x.lineWidth = 2; x.beginPath(); x.moveTo(0, fy); x.quadraticCurveTo(W/2, fy + 14*u, W, fy); x.stroke();
+  const flags = Math.ceil(W / (38*u));
+  for (let k = 0; k <= flags; k++){
+    const t = k/flags, px = t*W, py = fy + 4*(7*u)*t*(1-t);
+    x.fillStyle = CONFIG.colors.confetti[k % 6]; x.beginPath(); x.moveTo(px-11*u, py); x.lineTo(px+11*u, py); x.lineTo(px, py + 15*u); x.closePath(); x.fill();
+  }
+  // buffet menthe
+  const by = buffetY;
+  x.fillStyle = "rgba(90,60,90,.12)"; x.fillRect(0, by - 4, W, 8);
+  const tg = x.createLinearGradient(0, by, 0, by + 18*u); tg.addColorStop(0, C.buffetTop); tg.addColorStop(1, C.buffet);
+  x.fillStyle = tg; rrect(x, -10, by, W + 20, 18*u, 6*u); x.fill();
+  x.fillStyle = C.buffetEdge; x.fillRect(0, by + 18*u, W, 4*u);
+  const fg = x.createLinearGradient(0, by + 22*u, 0, H); fg.addColorStop(0, C.buffet); fg.addColorStop(1, C.buffetDark);
+  x.fillStyle = fg; x.fillRect(0, by + 22*u, W, H);
+  // portes du buffet avec moulures + boutons
+  const doors = W > 600 ? 3 : 2, dw = (W - 40*u) / doors, dy = by + 40*u, dh = H - dy - 20*u;
+  for (let k = 0; k < doors; k++){
+    const dx = 20*u + k*dw;
+    rrect(x, dx + 6*u, dy, dw - 12*u, dh, 14*u); x.fillStyle = "rgba(255,255,255,.14)"; x.fill();
+    x.strokeStyle = "rgba(60,140,110,.35)"; x.lineWidth = 3*u; x.stroke();
+    rrect(x, dx + 18*u, dy + 12*u, dw - 36*u, dh - 24*u, 10*u); x.strokeStyle = "rgba(255,255,255,.35)"; x.lineWidth = 2*u; x.stroke();
+    x.fillStyle = C.knob; circle(x, dx + dw/2, dy + 28*u, 6*u); x.fill(); x.fillStyle = "rgba(255,255,255,.6)"; circle(x, dx + dw/2 - 2*u, dy + 26*u, 2*u); x.fill();
+  }
+  // nappe en dentelle sur le dessus
+  x.fillStyle = "rgba(255,255,255,.75)";
+  for (let px = 0; px < W; px += 16*u){ x.beginPath(); x.arc(px + 8*u, by + 22*u, 8*u, 0, Math.PI); x.fill(); }
+  return bgCache[key] = c;
+}
+function flower(x, px, py, r, color){
+  x.fillStyle = color;
+  for (let k=0;k<5;k++){ const t = k/5*Math.PI*2; circle(x, px + Math.cos(t)*r, py + Math.sin(t)*r, r*.75); x.fill(); }
+  x.fillStyle = "#ffe08a"; circle(x, px, py, r*.55); x.fill();
+}
+function tree(x, px, py, r, fruit){
+  x.fillStyle = "#c9956b"; rrect(x, px - r*.15, py, r*.3, r*1.3, r*.1); x.fill();
+  x.fillStyle = "#8fdcb0"; circle(x, px, py - r*.2, r); x.fill(); circle(x, px - r*.6, py + r*.1, r*.7); x.fill(); circle(x, px + r*.6, py + r*.1, r*.7); x.fill();
+  x.fillStyle = fruit; for (const [a,b] of [[-.4,-.4],[.3,-.6],[.5,.1],[-.6,.2],[0,0]]){ circle(x, px + a*r, py + b*r, r*.13); x.fill(); }
+}
+function orchardBg(){
+  if (bgCache.map) return bgCache.map;
+  const C = CONFIG.colors, u = U(), [c, x] = offscreen(W, H);
+  const g = x.createLinearGradient(0,0,0,H*.5); g.addColorStop(0, C.sky); g.addColorStop(1, C.sky2); x.fillStyle = g; x.fillRect(0,0,W,H);
+  // soleil doux
+  const sg = x.createRadialGradient(W*.82, H*.12, 0, W*.82, H*.12, 90*u); sg.addColorStop(0,"rgba(255,240,180,1)"); sg.addColorStop(.4,"rgba(255,236,170,.8)"); sg.addColorStop(1,"rgba(255,236,170,0)");
+  x.fillStyle = sg; x.fillRect(0,0,W,H*.4);
+  x.fillStyle = C.hill2; x.beginPath(); x.moveTo(0,H*.33); x.quadraticCurveTo(W*.3,H*.23,W*.6,H*.31); x.quadraticCurveTo(W*.85,H*.37,W,H*.28); x.lineTo(W,H); x.lineTo(0,H); x.fill();
+  for (let k=0;k<7;k++) tree(x, W*(.06 + k*.15), H*(.29 + (k%2)*.03), 20*u, CONFIG.colors.confetti[k%6]);
+  x.fillStyle = C.hill; x.beginPath(); x.moveTo(0,H*.42); x.quadraticCurveTo(W*.5,H*.34,W,H*.45); x.lineTo(W,H); x.lineTo(0,H); x.fill();
+  // fleurs dans l'herbe
+  for (let k=0;k<40;k++){ const px = (k*97.3 % 1)*0 + ((k*137) % 100)/100*W, py = H*.47 + ((k*53) % 100)/100*H*.5; flower(x, px, py, 4*u, k%3 ? "#ffffff" : "#ffc7d8"); }
+  return bgCache.map = c;
+}
+
+/* =====================================================================
+   INTERFACE (textes, boutons, pièces, étoiles)
+   ===================================================================== */
+function text(str, x, y, size, color = CONFIG.colors.ink, align = "center", weight = 600){
+  ctx.font = `${weight} ${size}px ${CONFIG.font}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "middle";
+  ctx.fillText(str, x, y);
+}
+function wrap(str, maxW, size, weight = 600){
+  ctx.font = `${weight} ${size}px ${CONFIG.font}`;
+  const words = str.split(" "), lines = []; let cur = "";
+  for (const w of words){ const t = cur ? cur+" "+w : w; if (ctx.measureText(t).width > maxW && cur){ lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur); return lines;
+}
+function button(label, x, y, w, h, onTap, opts = {}){
+  const bg = opts.bg || CONFIG.colors.button, fg = opts.fg || CONFIG.colors.buttonInk;
+  ctx.fillStyle = opts.shade || "rgba(200,80,130,.35)"; rrect(ctx, x, y+5, w, h, h/2); ctx.fill();
+  const g = ctx.createLinearGradient(0, y, 0, y+h); g.addColorStop(0, mix(bg.startsWith("#")?bg:"#ffffff", .25)); g.addColorStop(1, bg);
+  ctx.fillStyle = bg.startsWith("#") ? g : bg; rrect(ctx, x, y, w, h, h/2); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.35)"; rrect(ctx, x+h*.3, y+h*.1, w-h*.6, h*.26, h*.13); ctx.fill();
+  text(label, x+w/2, y+h/2+1, opts.size || h*.42, fg, "center", 700);
+  buttons.push({ x, y, w, h, onTap });
+}
+function coin(x, y, r){
+  circle(ctx,x,y,r); ctx.fillStyle = CONFIG.colors.coinDark; ctx.fill();
+  const g = ctx.createRadialGradient(x-r*.3,y-r*.3,0,x,y,r); g.addColorStop(0,"#fff1b8"); g.addColorStop(1,CONFIG.colors.coin);
+  circle(ctx,x,y,r*.82); ctx.fillStyle = g; ctx.fill();
+  star(x, y+r*.03, r*.42, true, CONFIG.colors.coinDark);
+}
+function coinPill(xr, y, u){
+  const s = String(save.coins), h = 40*u;
+  ctx.font = `700 ${22*u}px ${CONFIG.font}`; const w = ctx.measureText(s).width + h*1.4;
+  ctx.fillStyle = "rgba(255,255,255,.9)"; rrect(ctx, xr-w, y, w, h, h/2); ctx.fill();
+  coin(xr-w+h*.5, y+h/2, h*.36); text(s, xr - h*.35, y+h/2+1, 22*u, CONFIG.colors.ink, "right", 700);
+}
+function star(x, y, r, on, fill){
+  ctx.beginPath();
+  for (let a=0;a<10;a++){ const t=a/10*Math.PI*2-Math.PI/2, d=a%2? r*.48 : r; ctx.lineTo(x+Math.cos(t)*d, y+Math.sin(t)*d); }
+  ctx.closePath(); ctx.fillStyle = fill || (on ? CONFIG.colors.coin : "rgba(90,61,92,.15)"); ctx.fill();
+  if (on && !fill){ ctx.strokeStyle = CONFIG.colors.coinDark; ctx.lineWidth = Math.max(1, r*.12); ctx.lineJoin = "round"; ctx.stroke(); }
+}
+function title(str, x, y, size){
+  ctx.font = `700 ${size}px ${CONFIG.font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = size*.22; ctx.strokeText(str, x, y);
+  ctx.fillStyle = CONFIG.colors.accent; ctx.fillText(str, x, y);
+}
+
+/* =====================================================================
+   ÉCRAN : carte des niveaux
+   ===================================================================== */
+function mapNodes(){
+  const n = CONFIG.levels.length, u = U(), top = 190*u, bot = H - 190*u;
+  const out = [];
+  for (let i = 0; i < n; i++){ const t = i/(n-1); out.push({ x: W/2 + Math.sin(i*1.25) * Math.min(W*.3, 230), y: bot - t*(bot-top) }); }
+  return out;
+}
+function drawMap(){
+  const u = U(), C = CONFIG.colors;
+  ctx.drawImage(orchardBg(), 0, 0, W, H);
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  for (const [cx,cy,s] of [[.18,.12,1],[.62,.2,.8],[.42,.06,.6]]){ const x=W*cx+Math.sin(now*.25+cx*9)*12, y=H*cy, r=26*u*s; circle(ctx,x,y,r); ctx.fill(); circle(ctx,x+r,y+r*.2,r*.8); ctx.fill(); circle(ctx,x-r,y+r*.25,r*.7); ctx.fill(); }
+  title("Confitures", W/2, 64*u, 48*u);
+  text("Trie les fruits, remplis les bocaux", W/2, 108*u, 18*u, C.ink, "center", 600);
+  coinPill(W - 16, 16, u*.9);
+  const nodes = mapNodes();
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(90,140,110,.25)"; ctx.lineWidth = 26*u; ctx.beginPath(); nodes.forEach((p,i) => i ? ctx.lineTo(p.x,p.y+4) : ctx.moveTo(p.x,p.y+4)); ctx.stroke();
+  ctx.strokeStyle = C.path; ctx.lineWidth = 22*u; ctx.beginPath(); nodes.forEach((p,i) => i ? ctx.lineTo(p.x,p.y) : ctx.moveTo(p.x,p.y)); ctx.stroke();
+  ctx.strokeStyle = "#ffd0de"; ctx.lineWidth = 4*u; ctx.setLineDash([2*u,14*u]); ctx.stroke(); ctx.setLineDash([]);
+  nodes.forEach((p, i) => {
+    const L = CONFIG.levels[i], open = i < save.unlocked, cur = i === save.unlocked-1;
+    const R = 30*u*(cur ? 1+Math.sin(now*4)*.06 : 1);
+    ctx.fillStyle = "rgba(60,120,90,.22)"; ctx.beginPath(); ctx.ellipse(p.x, p.y+R*.85, R*.9, R*.25, 0,0,Math.PI*2); ctx.fill();
+    const ring = !open ? C.locked : L.rest ? C.rest : C.accent;
+    circle(ctx,p.x,p.y,R); ctx.fillStyle = ring; ctx.fill();
+    const ig = ctx.createRadialGradient(p.x-R*.3,p.y-R*.3,0,p.x,p.y,R); ig.addColorStop(0,"#ffffff"); ig.addColorStop(1, open ? "#fff0f5" : "#ece4ea");
+    circle(ctx,p.x,p.y,R*.8); ctx.fillStyle = ig; ctx.fill();
+    if (open){
+      text(String(i+1), p.x, p.y+2*u, 26*u, C.ink, "center", 700);
+      const st = save.stars[i] || 0;
+      for (let k=0;k<3;k++) star(p.x + (k-1)*17*u, p.y + R + 10*u - (k===1?3*u:0), 8*u, k < st);
+      const gf = L.goal[0][0]; if (gf !== "*") drawFruit(gf, p.x + R*.85, p.y - R*.75, 11*u, 1, 1, false);
+    } else {
+      ctx.strokeStyle = "#a897a6"; ctx.lineWidth = 4*u; ctx.beginPath(); ctx.arc(p.x, p.y-4*u, 8*u, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = "#a897a6"; rrect(ctx, p.x-11*u, p.y-4*u, 22*u, 16*u, 4*u); ctx.fill();
+    }
+    if (L.rest){
+      const tw = 52*u, tx = p.x - tw/2, ty = p.y + R + 21*u;
+      ctx.fillStyle = C.rest; rrect(ctx, tx, ty, tw, 20*u, 10*u); ctx.fill();
+      text("repos", tx + tw/2, ty + 10*u + 1, 13*u, "#ffffff", "center", 700);
+    }
+    if (verified[i] !== undefined && !(verified[i] > 0 && verified[i] <= movesOf(i))) text("!", p.x - R, p.y - R, 20*u, "#c00", "center", 700);
+    if (open) buttons.push({ x: p.x-R*1.3, y: p.y-R*1.3, w: R*2.6, h: R*2.6, onTap: () => startLevel(i) });
+  });
+  const ok = verified.filter((v,i) => v > 0 && v <= movesOf(i)).length;
+  const msg = verified.length < CONFIG.levels.length ? "Vérification des niveaux…" : `Niveaux vérifiés par le solveur : ${ok}/${CONFIG.levels.length} faisables`;
+  const sbw = 230*u, sbx = W/2 - sbw/2, sby = H - 132*u;
+  button("Ma confiturerie", sbx, sby, sbw, 50*u, () => { screen = "shop"; }, { size: 21*u });
+  shopIcon(sbx + 30*u, sby + 25*u, 15*u);
+  if (dailyReady()){ const bx = sbx + sbw - 8*u, by = sby + 4*u; circle(ctx, bx, by, 11*u); ctx.fillStyle = "#ff4d6d"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); text("!", bx, by + 1, 14*u, "#fff", "center", 700); }
+  text(msg, W/2, H - 64*u, 14*u, "#3d7a62", "center", 600);
+  const lbl = resetArmed > now ? "Touche encore pour effacer" : "Effacer la progression";
+  ctx.font = `600 ${14*u}px ${CONFIG.font}`; const bw = ctx.measureText(lbl).width + 30*u;
+  button(lbl, W/2 - bw/2, H - 48*u, bw, 30*u, () => {
+    if (resetArmed > now){ save = freshSave(); persist(); resetArmed = 0; }
+    else resetArmed = now + 2.5;
+  }, { bg: "rgba(255,255,255,.75)", fg: "#3d7a62", size: 14*u, shade: "rgba(60,120,90,.2)" });
+}
+
+/* =====================================================================
+   ÉCRAN : partie
+   ===================================================================== */
+function drawGame(){
+  const u = U(), C = CONFIG.colors, L = CONFIG.levels[G.idx];
+  // mesure de la carte objectif pour placer les bocaux en dessous
+  const cw = Math.min(W - 28, 560), cx = (W - cw)/2, cy = 84*u;
+  const lines = wrap(goalText(L.goal), cw - 40, 22*u, 700);
+  const ch = 30*u + lines.length*28*u + 52*u;
+  const my = cy + ch + 44*u;
+  G.minTop = my + 30*u;
+  const JL = jarLayout(G.jars.length, G.minTop), bot = JL[0].bottom;
+  ctx.drawImage(kitchenBg(bot), 0, 0, W, H);
+  // barre du haut
+  button("‹ Carte", 14, 22*u, 104*u, 44*u, () => { screen = "map"; G = null; }, { bg: C.button2, fg: C.ink, size: 19*u });
+  if (!G) return;
+  title("Niveau " + (G.idx+1), W/2, 44*u, 28*u);
+  if (L.rest){ ctx.fillStyle = C.rest; rrect(ctx, W/2 + 60*u, 32*u, 56*u, 22*u, 11*u); ctx.fill(); text("repos", W/2 + 88*u, 43*u+1, 13*u, "#fff", "center", 700); }
+  coinPill(W - 14, 24*u, u*.9);
+  // carte objectif
+  ctx.fillStyle = "rgba(200,90,140,.18)"; rrect(ctx, cx, cy+6, cw, ch, 24*u); ctx.fill();
+  ctx.fillStyle = C.card; rrect(ctx, cx, cy, cw, ch, 24*u); ctx.fill();
+  ctx.strokeStyle = C.cardEdge; ctx.lineWidth = 3; ctx.setLineDash([8,6]); rrect(ctx, cx+7, cy+7, cw-14, ch-14, 18*u); ctx.stroke(); ctx.setLineDash([]);
+  text("Objectif", cx + cw/2, cy + 18*u, 14*u, C.accent, "center", 700);
+  lines.forEach((l,k) => text(l, cx + cw/2, cy + 42*u + k*28*u, 22*u, C.ink, "center", 700));
+  const cnt = jamCounts(G.jars), py = cy + 42*u + lines.length*28*u + 14*u;
+  const chipW = 92*u, tot = L.goal.length*chipW + (L.goal.length-1)*10*u;
+  L.goal.forEach(([f,n],k) => {
+    const x = cx + cw/2 - tot/2 + k*(chipW+10*u), done = (cnt[f]||0) >= n;
+    ctx.fillStyle = done ? "#c9f4e2" : "#ffeef4"; rrect(ctx, x, py-15*u, chipW, 30*u, 15*u); ctx.fill();
+    if (f === "*") drawJamIcon(x+18*u, py, 11*u); else drawFruit(f, x+18*u, py, 11*u, 1, 1, false);
+    text(`${Math.min(cnt[f]||0,n)} / ${n}`, x + chipW*.62, py+1, 18*u, done ? "#2f8f68" : C.ink, "center", 700);
+  });
+  // coups restants
+  const low = G.movesLeft <= 3;
+  ctx.fillStyle = "rgba(200,90,140,.18)"; rrect(ctx, W/2 - 80*u, my - 26*u + 5, 160*u, 52*u, 26*u); ctx.fill();
+  ctx.fillStyle = low ? C.accent : "#ffffff"; rrect(ctx, W/2 - 80*u, my - 26*u, 160*u, 52*u, 26*u); ctx.fill();
+  text(String(G.movesLeft), W/2 - 30*u, my+2, 32*u, low ? "#fff" : C.ink, "center", 700);
+  text(G.movesLeft > 1 ? "coups" : "coup", W/2 + 22*u, my+3, 20*u, low ? "#fff" : C.ink, "center", 600);
+  // bocaux
+  G.jars.forEach((s,i) => drawJar(JL[i], s, i));
+  JL.forEach((J,i) => buttons.push({ x: J.x - J.w*CONFIG.jarGapRatio/2, y: J.top - J.r*3, w: J.w*(1+CONFIG.jarGapRatio), h: J.bottom - J.top + J.r*3 + 30, onTap: () => tapJar(i) }));
+  // fruit en vol (arc rapide)
+  if (G.flight){
+    const f = G.flight, t = Math.min(1, (now - f.t0)/CONFIG.anim.flyTime), e = easeInOut(t);
+    const mx = (f.a.x + f.b.x)/2, my2 = Math.min(f.a.y, f.b.y) - 40*u - Math.abs(f.a.x - f.b.x)*.18;
+    const x = (1-e)*(1-e)*f.a.x + 2*(1-e)*e*mx + e*e*f.b.x, y = (1-e)*(1-e)*f.a.y + 2*(1-e)*e*my2 + e*e*f.b.y;
+    const stretch = Math.sin(t*Math.PI)*.12;
+    drawFruit(f.fruit, x, y, JL[0].r, 1-stretch, 1+stretch);
+    if (t >= 1) land();
+  }
+  button("Recommencer", W/2 - 90*u, H - 78*u, 180*u, 50*u, () => startLevel(G.idx), { bg: C.button2, fg: C.ink, size: 20*u, shade: "rgba(60,120,90,.3)" });
+  // message (toast)
+  if (G.toast && now - G.toast.t < 1.8){
+    const a = Math.min(1, (1.8 - (now - G.toast.t))*3);
+    ctx.globalAlpha = a; const tw = Math.min(W-30, 460), ty = bot + 70*u;
+    const tl = wrap(G.toast.text, tw - 30, 17*u);
+    ctx.fillStyle = "rgba(90,61,92,.92)"; rrect(ctx, W/2-tw/2, ty, tw, 18*u + tl.length*22*u, 16*u); ctx.fill();
+    tl.forEach((l,k) => text(l, W/2, ty + 20*u + k*22*u, 17*u, "#fff"));
+    ctx.globalAlpha = 1;
+  }
+  if (G.end && now >= G.endAt) drawEnd();
+}
+function drawJamIcon(x, y, r){
+  ctx.fillStyle = "#ffffff"; rrect(ctx, x-r*.8, y-r*.7, r*1.6, r*1.7, r*.35); ctx.fill();
+  ctx.fillStyle = CONFIG.fruits.f.jam; rrect(ctx, x-r*.7, y-r*.2, r*1.4, r*1.1, r*.3); ctx.fill();
+  ctx.fillStyle = CONFIG.colors.lidCloth; rrect(ctx, x-r*.95, y-r*1.05, r*1.9, r*.45, r*.15); ctx.fill();
+}
+
+/* =====================================================================
+   LOGIQUE : toucher un bocal, déplacer, atterrir, gagner/perdre
+   ===================================================================== */
+function tapJar(i){
+  if (G.flight || G.end) return;
+  const s = G.jars[i];
+  if (G.sel < 0){
+    if (!s.length) return toast("Ce bocal est vide. Touche d'abord un bocal avec des fruits.");
+    if (isJam(s)) return toast("Cette confiture est fermée, on n'y touche plus !");
+    G.sel = i; G.selT = now; return;
+  }
+  if (G.sel === i){ G.sel = -1; return; }
+  const from = G.sel, err = moveError(G.jars, from, i);
+  if (err){ G.shake[i] = now; toast(err); G.sel = -1; return; }
+  const JL = jarLayout(G.jars.length, G.minTop);
+  const fruit = G.jars[from].slice(-1);
+  const liftT = easeOut(Math.min(1,(now-G.selT)/CONFIG.anim.liftTime));
+  const P0 = slotPos(JL[from], G.jars[from].length-1), P1 = liftPos(JL[from]);
+  const a = { x: P0.x, y: P0.y + (P1.y-P0.y)*liftT };
+  G.jars[from] = G.jars[from].slice(0,-1);
+  G.jars[i] += fruit;
+  G.movesLeft--;
+  G.flight = { fruit, to: i, a, b: slotPos(JL[i], G.jars[i].length-1), t0: now };
+  G.sel = -1;
+}
+function land(){
+  const i = G.flight.to; G.flight = null;
+  const A = CONFIG.anim;
+  let delay = 0;
+  if (isJam(G.jars[i])){ G.jamAnim[i] = now; delay = A.jamTime + A.glowTime*0.25; }
+  else G.bounce = { jar: i, t0: now };
+  const L = CONFIG.levels[G.idx];
+  if (goalMet(G.jars, L.goal)) return finish("win", delay);
+  if (G.movesLeft <= 0) return finish("lose", delay,
+    `Tu as utilisé tes ${G.movesStart} coups, mais il te manquait encore ${missingText(G.jars, L.goal)}.`);
+  if (!legalMoves(G.jars).length) return finish("lose", delay,
+    `Tu es bloqué : aucun fruit du dessus ne peut aller sur un fruit identique ni dans un bocal vide. Il manquait ${missingText(G.jars, L.goal)}.`);
+}
+function finish(kind, delay, reason){
+  const L = CONFIG.levels[G.idx], total = G.movesStart;
+  G.end = kind; G.endAt = now + delay + CONFIG.anim.endDelay; buttons = [];
+  if (kind === "win"){
+    const C = CONFIG.coins, left = G.movesLeft;
+    const opt = verified[G.idx] > 0 ? verified[G.idx] : total;
+    const spare = Math.max(1, total - opt);
+    const stars = left <= 0 ? 1 : (left >= Math.ceil(spare/2) ? 3 : 2);
+    const base = C.base + G.idx*C.perLevel, bonus = left*C.perMoveLeft;
+    const gain = Math.round((base + bonus) * (1 + perks().coinBonus)), shop = gain - base - bonus;
+    save.coins += gain;
+    save.stars[G.idx] = Math.max(save.stars[G.idx]||0, stars);
+    save.unlocked = Math.max(save.unlocked, Math.min(CONFIG.levels.length, G.idx + 2));
+    persist();
+    G.result = { stars, base, bonus, left, shop, gain, confetti: false };
+  } else {
+    const opt = verified[G.idx];
+    G.result = { reason, hint: opt > 0 ? `Astuce : ce niveau peut se finir en ${opt} coups.` : "" };
+  }
+}
+function toast(t){ G.toast = { text: t, t: now }; }
+
+/* =====================================================================
+   CONFETTIS
+   ===================================================================== */
+function launchConfetti(){
+  const A = CONFIG.anim, cols = CONFIG.colors.confetti, u = U();
+  for (let k = 0; k < A.confettiCount; k++){
+    const fromLeft = k % 2 === 0;
+    confetti.push({
+      x: fromLeft ? -10 : W + 10, y: H * (.35 + Math.random()*.25),
+      vx: (fromLeft ? 1 : -1) * (250 + Math.random()*520) * Math.max(u,.8), vy: -(500 + Math.random()*650) * Math.max(u,.8),
+      r: Math.random()*Math.PI, vr: (Math.random()-.5)*12, w: (6 + Math.random()*7)*u, h: (9 + Math.random()*8)*u,
+      c: cols[k % cols.length], round: k % 5 === 0, life: 0
+    });
+  }
+}
+function drawConfetti(dt){
+  const g = CONFIG.anim.confettiGravity;
+  confetti = confetti.filter(p => p.y < H + 40 && p.life < 6);
+  for (const p of confetti){
+    p.life += dt; p.vy += g*dt; p.vx *= Math.pow(.35, dt); p.vy = Math.min(p.vy, 380);
+    p.x += (p.vx + Math.sin(p.life*6 + p.r)*40)*dt; p.y += p.vy*dt; p.r += p.vr*dt;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
+    if (p.round){ circle(ctx, 0, 0, p.w*.5); ctx.fill(); }
+    else { ctx.scale(1, Math.cos(p.life*8 + p.r)); ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h); }
+    ctx.restore();
+  }
+}
+
+function drawEnd(){
+  const u = U(), C = CONFIG.colors, win = G.end === "win", R = G.result;
+  if (win && !R.confetti){ R.confetti = true; launchConfetti(); }
+  const a = Math.min(1, (now - G.endAt)/0.25);
+  ctx.fillStyle = `rgba(90,50,90,${.45*a})`; ctx.fillRect(0,0,W,H);
+  const pw = Math.min(W - 40, 440), px = (W-pw)/2;
+  const lines = win ? [] : wrap(R.reason, pw - 50, 19*u, 600);
+  const hint = !win && R.hint ? wrap(R.hint, pw - 50, 16*u, 600) : [];
+  const detail = win ? wrap(R.left > 0 ? `${R.base} pour le niveau + ${R.bonus} pour ${R.left} coup${R.left>1?"s":""} en trop` : "Finis avec des coups en trop pour gagner plus", pw - 50, 15*u)
+    .concat(R.shop > 0 ? [`+ ${R.shop} grâce à ta confiturerie`] : []) : [];
+  const ph = win ? 320*u + detail.length*20*u : 140*u + (lines.length + hint.length)*25*u + 70*u;
+  const pop = 0.85 + 0.15*easeOut(a);
+  const py = H/2 - ph/2;
+  ctx.save(); ctx.translate(W/2, H/2); ctx.scale(pop, pop); ctx.translate(-W/2, -H/2);
+  ctx.globalAlpha = a;
+  ctx.fillStyle = "rgba(120,40,90,.2)"; rrect(ctx, px, py+8, pw, ph, 30*u); ctx.fill();
+  ctx.fillStyle = C.card; rrect(ctx, px, py, pw, ph, 30*u); ctx.fill();
+  ctx.strokeStyle = C.cardEdge; ctx.lineWidth = 3; ctx.setLineDash([8,6]); rrect(ctx, px+8, py+8, pw-16, ph-16, 24*u); ctx.stroke(); ctx.setLineDash([]);
+  const bw = (pw - 60)/2, by = py + ph - 82*u;
+  if (win){
+    title("Bravo !", W/2, py + 52*u, 42*u);
+    for (let k=0;k<3;k++){ const sp = Math.min(1, Math.max(0, (now - G.endAt - .15 - k*.18)/.22)); const on = k < R.stars && sp > 0;
+      star(W/2 + (k-1)*60*u, py + 116*u - (k===1?10*u:0), 25*u*(on ? 0.6 + sp*.4 + Math.sin(sp*Math.PI)*.25 : 1), on); }
+    coin(W/2 - 72*u, py + 178*u, 18*u);
+    text(`+${R.gain} pièces`, W/2 + 14*u, py + 179*u, 28*u, C.ink, "center", 700);
+    detail.forEach((l,k) => text(l, W/2, py + 214*u + k*20*u, 15*u, k > 0 && R.shop > 0 && l.startsWith("+ ") ? "#2f8f68" : C.soft, "center", 600));
+    const lastLvl = G.idx === CONFIG.levels.length - 1;
+    button("Carte", px + 20, by, bw, 54*u, () => { screen = "map"; G = null; }, { bg: C.button2, fg: C.ink, size: 20*u });
+    button(lastLvl ? "Rejouer" : "Suivant", px + 40 + bw, by, bw, 54*u, () => startLevel(lastLvl ? G.idx : G.idx+1), { size: 22*u });
+  } else {
+    text("Perdu…", W/2, py + 50*u, 38*u, "#b04a78", "center", 700);
+    lines.forEach((l,k) => text(l, W/2, py + 98*u + k*25*u, 19*u, C.ink, "center", 600));
+    hint.forEach((l,k) => text(l, W/2, py + 108*u + (lines.length+k)*25*u, 16*u, C.soft, "center", 600));
+    button("Carte", px + 20, by, bw, 54*u, () => { screen = "map"; G = null; }, { bg: C.button2, fg: C.ink, size: 20*u });
+    button("Rejouer", px + 40 + bw, by, bw, 54*u, () => startLevel(G.idx), { size: 22*u });
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+/* =====================================================================
+   MA CONFITURERIE : boutique à construire avec les pièces
+   ===================================================================== */
+const S = { anim: {}, toast: null, menu: null };
+// emplacement de chaque élément dans la scène (fractions de la scène)
+const SLOTS = {
+  enseigne: { x: .25, y: .04,  w: .5,  h: .15 },
+  etagere:  { x: .03, y: .30,  w: .32, h: .26 },
+  marmite:  { x: .72, y: .44,  w: .25, h: .38 },
+  comptoir: { x: .2,  y: .585, w: .5,  h: .235 },
+  terrasse: { x: 0,   y: .78,  w: 1,   h: .22 }
+};
+function shopIcon(x, y, r){
+  ctx.fillStyle = "#ffffff"; rrect(ctx, x - r, y - r*.35, r*2, r*1.3, r*.2); ctx.fill();
+  ctx.fillStyle = CONFIG.colors.accent; rrect(ctx, x - r*.35, y + r*.15, r*.7, r*.8, r*.1); ctx.fill();
+  for (let k = 0; k < 4; k++){ ctx.fillStyle = k % 2 ? "#ffffff" : "#ffd36b"; ctx.beginPath(); ctx.moveTo(x - r*1.15 + k*r*.575, y - r*.35); ctx.lineTo(x - r*1.15 + (k+1)*r*.575, y - r*.35); ctx.lineTo(x - r*1.15 + (k+1)*r*.575 - r*.1, y - r); ctx.lineTo(x - r*1.15 + k*r*.575 + r*.1, y - r); ctx.fill(); }
+}
+function miniJar(x, bot, w, fid){
+  const F = CONFIG.fruits[fid], h = w*1.25, t = bot - h;
+  rrect(ctx, x, t, w, h, w*.22); ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fill();
+  rrect(ctx, x + w*.08, t + h*.18, w*.84, h*.76, w*.18);
+  const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, F.dark); g.addColorStop(.4, F.jam); g.addColorStop(1, F.dark);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.fillStyle = "#fffaf3"; rrect(ctx, x + w*.18, t + h*.45, w*.64, h*.26, w*.08); ctx.fill();
+  ctx.fillStyle = F.color; circle(ctx, x + w/2, t + h*.58, w*.08); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.6)"; rrect(ctx, x + w*.14, t + h*.22, w*.1, h*.5, w*.05); ctx.fill();
+  ctx.fillStyle = gingham(F.color, Math.max(2, w*.1)); ctx.beginPath(); ctx.moveTo(x - w*.1, t + h*.12); ctx.quadraticCurveTo(x + w/2, t - h*.18, x + w*1.1, t + h*.12); ctx.lineTo(x + w*1.04, t + h*.2); ctx.lineTo(x - w*.04, t + h*.2); ctx.fill();
+  ctx.strokeStyle = F.dark; ctx.lineWidth = Math.max(1, w*.05); ctx.beginPath(); ctx.moveTo(x - w*.02, t + h*.16); ctx.lineTo(x + w*1.02, t + h*.16); ctx.stroke();
+}
+// dessine un élément dans la boîte b (px) ; icon = version vignette ; sid = style (par défaut celui choisi)
+function drawItem(id, b, icon, sid){
+  sid = sid || styleOf(id);
+  const C = CONFIG.colors, { x, y, w, h } = b;
+  if (id === "comptoir"){
+    const P = {
+      bois:   { t1: "#f3d3a8", t2: "#d9a774", b1: "#f6dcb8", b2: "#dfae7c", panel: "rgba(150,95,50,.35)" },
+      marbre: { t1: "#ffffff", t2: "#e3dde3", b1: "#fdfbfd", b2: "#e2dce2", panel: "rgba(150,140,160,.45)", veins: true },
+      rose:   { t1: "#ffffff", t2: "#ffe3ec", b1: "#ffcadb", b2: "#f59ab8", panel: "rgba(255,255,255,.65)" }
+    }[sid];
+    ctx.fillStyle = "rgba(90,60,90,.15)"; ctx.beginPath(); ctx.ellipse(x + w/2, y + h, w*.52, h*.06, 0, 0, Math.PI*2); ctx.fill();
+    const g = ctx.createLinearGradient(0, y + h*.4, 0, y + h); g.addColorStop(0, P.b1); g.addColorStop(1, P.b2);
+    ctx.fillStyle = g; rrect(ctx, x + w*.03, y + h*.4, w*.94, h*.6, h*.06); ctx.fill();
+    if (P.veins){ ctx.save(); rrect(ctx, x + w*.03, y + h*.32, w*.94, h*.68, h*.06); ctx.clip(); ctx.strokeStyle = "rgba(150,140,165,.35)"; ctx.lineWidth = Math.max(1, w*.006);
+      for (let k = 0; k < 6; k++){ const sx = x + w*(k*.19 - .05); ctx.beginPath(); ctx.moveTo(sx, y + h*.3); ctx.bezierCurveTo(sx + w*.08, y + h*.5, sx - w*.02, y + h*.7, sx + w*.1, y + h); ctx.stroke(); } ctx.restore(); }
+    for (let k = 0; k < 3; k++){ rrect(ctx, x + w*(.08 + k*.3), y + h*.52, w*.26, h*.4, h*.05); ctx.strokeStyle = P.panel; ctx.lineWidth = Math.max(1.5, w*.012); ctx.stroke(); }
+    const tg = ctx.createLinearGradient(0, y + h*.32, 0, y + h*.43); tg.addColorStop(0, P.t1); tg.addColorStop(1, P.t2);
+    ctx.fillStyle = tg; rrect(ctx, x, y + h*.32, w, h*.11, h*.04); ctx.fill();
+    ctx.strokeStyle = "rgba(120,80,90,.15)"; ctx.lineWidth = 1; ctx.stroke();
+    const rx = x + w*.6, rw = w*.3;
+    ctx.fillStyle = sid === "rose" ? "#a8e6cf" : "#ffb3c8"; rrect(ctx, rx, y + h*.08, rw, h*.25, h*.04); ctx.fill();
+    ctx.fillStyle = "#ffe8ef"; rrect(ctx, rx + rw*.1, y, rw*.8, h*.12, h*.03); ctx.fill();
+    ctx.fillStyle = "#8fe0c0"; rrect(ctx, rx + rw*.2, y + h*.02, rw*.6, h*.07, h*.02); ctx.fill();
+    ctx.fillStyle = "#ffffff"; for (let a = 0; a < 3; a++) for (let c2 = 0; c2 < 2; c2++){ circle(ctx, rx + rw*(.25 + a*.25), y + h*(.17 + c2*.08), Math.max(1.5, w*.012)); ctx.fill(); }
+    miniJar(x + w*.12, y + h*.33, w*.11, "f"); miniJar(x + w*.27, y + h*.33, w*.11, "c");
+  }
+  if (id === "etagere"){
+    const P = {
+      rustique: { p1: "#c98f5e", p2: "#8a5a32", br: "#7a4c2a", kind: "tri" },
+      metal:    { p1: "#55505c", p2: "#1f1a24", br: "#2a2430", kind: "curl" },
+      fleurs:   { p1: "#ffffff", p2: "#e9e1ea", br: "#ffffff", kind: "tri", flowers: true }
+    }[sid];
+    [.47, .97].forEach((py, pi) => {
+      const yy = y + h*py;
+      for (const bx of [.12, .82]){
+        if (P.kind === "tri"){ ctx.fillStyle = P.br; ctx.beginPath(); ctx.moveTo(x + w*bx, yy); ctx.lineTo(x + w*(bx + .07), yy); ctx.lineTo(x + w*bx, yy + h*.12); ctx.fill(); if (P.flowers){ ctx.strokeStyle = "#e9e1ea"; ctx.lineWidth = 1; ctx.stroke(); } }
+        else { ctx.strokeStyle = P.br; ctx.lineWidth = Math.max(1.5, w*.015); ctx.beginPath(); ctx.moveTo(x + w*bx, yy + h*.13); ctx.lineTo(x + w*bx, yy); ctx.lineTo(x + w*(bx + .08), yy); ctx.stroke();
+          ctx.beginPath(); ctx.arc(x + w*(bx + .03), yy + h*.05, w*.03, 0, Math.PI*1.5); ctx.stroke(); }
+      }
+      const fr = pi ? ["o","k","r"] : ["f","m","c"];
+      fr.forEach((f, k) => miniJar(x + w*(.08 + k*.31), yy, w*.24, f));
+      const g = ctx.createLinearGradient(0, yy, 0, yy + h*.06); g.addColorStop(0, P.p1); g.addColorStop(1, P.p2);
+      ctx.fillStyle = g; rrect(ctx, x, yy, w, h*.06, h*.02); ctx.fill();
+      if (P.flowers){ ctx.strokeStyle = "#e3d6e2"; ctx.lineWidth = 1; ctx.stroke();
+        for (let k = 0; k < 5; k++) flower(ctx, x + w*(.1 + k*.2), yy + h*.03, Math.max(1.5, h*.018), k % 2 ? "#ff8fb1" : "#c9a8ff"); }
+      if (sid === "rustique"){ ctx.strokeStyle = "rgba(90,50,20,.35)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + w*.05, yy + h*.025); ctx.lineTo(x + w*.6, yy + h*.03); ctx.stroke(); }
+    });
+  }
+  if (id === "marmite"){
+    const P = {
+      cuivre: { d: C.copperDark, l: "#ffb98f", m: C.copper, rim: "#ffcfae" },
+      fonte:  { d: "#151217", l: "#77707e", m: "#38333d", rim: "#8a8490" },
+      bleue:  { d: "#2c55b8", l: "#c4d9ff", m: "#5b8cf0", rim: "#ffffff", dots: true }
+    }[sid];
+    ctx.fillStyle = "rgba(90,60,90,.15)"; ctx.beginPath(); ctx.ellipse(x + w/2, y + h, w*.52, h*.04, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = C.enamel; rrect(ctx, x + w*.05, y + h*.56, w*.9, h*.44, w*.06); ctx.fill();
+    ctx.strokeStyle = "#e8d6dc"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#ffd3df"; rrect(ctx, x + w*.18, y + h*.7, w*.64, h*.22, w*.05); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.7)"; rrect(ctx, x + w*.24, y + h*.73, w*.52, h*.06, w*.03); ctx.fill();
+    for (const kx of [.25, .5, .75]){ ctx.fillStyle = "#b9a2b6"; circle(ctx, x + w*kx, y + h*.62, w*.04); ctx.fill(); }
+    ctx.fillStyle = "#8fd8ff"; for (let k = 0; k < 4; k++){ const fx = x + w*(.3 + k*.13); ctx.beginPath(); ctx.ellipse(fx, y + h*.535, w*.03, h*.02 + Math.sin(now*12 + k)*h*.005, 0, 0, Math.PI*2); ctx.fill(); }
+    const px = x + w*.12, pw = w*.76, pt = y + h*.25, pb = y + h*.53;
+    const g = ctx.createLinearGradient(px, 0, px + pw, 0); g.addColorStop(0, P.d); g.addColorStop(.35, P.l); g.addColorStop(.55, P.m); g.addColorStop(1, P.d);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(px, pt); ctx.lineTo(px + pw, pt); ctx.quadraticCurveTo(px + pw, pb, px + pw*.82, pb); ctx.lineTo(px + pw*.18, pb); ctx.quadraticCurveTo(px, pb, px, pt); ctx.fill();
+    if (P.dots){ ctx.fillStyle = "rgba(255,255,255,.8)"; for (let k = 0; k < 7; k++){ circle(ctx, px + pw*(.12 + (k%4)*.25), pt + (pb-pt)*(k < 4 ? .4 : .72), Math.max(1.2, w*.018)); ctx.fill(); } }
+    ctx.strokeStyle = P.d; ctx.lineWidth = Math.max(2, w*.04);
+    for (const s2 of [-1, 1]){ ctx.beginPath(); ctx.arc(x + w/2 + s2*pw*.55, pt + (pb-pt)*.3, w*.07, s2 > 0 ? -Math.PI/2 : Math.PI/2, s2 > 0 ? Math.PI/2 : Math.PI*1.5); ctx.stroke(); }
+    ctx.fillStyle = CONFIG.fruits.f.jam; ctx.beginPath(); ctx.ellipse(x + w/2, pt, pw/2, (pb-pt)*.14, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = P.rim; ctx.lineWidth = Math.max(2, w*.03); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.4)"; rrect(ctx, px + pw*.18, pt + (pb-pt)*.25, pw*.08, (pb-pt)*.55, pw*.04); ctx.fill();
+    ctx.strokeStyle = C.woodDark; ctx.lineWidth = Math.max(2, w*.035); ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x + w*.55, pt); ctx.lineTo(x + w*.78, y + h*.04); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = Math.max(2, w*.03);
+    for (let k = 0; k < 3; k++){ const t = (now*.6 + k/3) % 1, sx = x + w*(.3 + k*.2), sy = pt - t*h*.25;
+      ctx.globalAlpha = Math.sin(t*Math.PI); ctx.beginPath(); ctx.moveTo(sx, sy); ctx.bezierCurveTo(sx - w*.06, sy - h*.04, sx + w*.06, sy - h*.07, sx, sy - h*.11); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+  if (id === "enseigne"){
+    const bt = y + h*.28, bh = y + h - bt, label = icon ? "Ouvert" : "Confiturerie", fs = Math.min(bh*.5, w*.13);
+    ctx.strokeStyle = sid === "bois" ? "#b08a5e" : "#b9a2b6"; ctx.lineWidth = Math.max(1.5, w*.008);
+    for (const cx2 of [.2, .8]){ ctx.beginPath(); ctx.moveTo(x + w*cx2, y); ctx.lineTo(x + w*cx2, bt); ctx.stroke(); }
+    if (sid === "neon"){
+      const fl = .82 + .18*Math.sin(now*9)*Math.sin(now*2.3);
+      ctx.fillStyle = "#4a2f4f"; rrect(ctx, x, bt, w, bh, h*.2); ctx.fill();
+      ctx.save(); ctx.shadowColor = "#ff4d94"; ctx.shadowBlur = 14*fl;
+      ctx.strokeStyle = rgba("#ff8fbf", fl); ctx.lineWidth = Math.max(2, w*.012); rrect(ctx, x + w*.03, bt + h*.07, w*.94, bh - h*.14, h*.15); ctx.stroke();
+      text(label, x + w/2, bt + bh/2 + 1, fs, rgba("#ffe3f0", fl), "center", 700);
+      ctx.restore();
+    } else if (sid === "bois"){
+      const g = ctx.createLinearGradient(0, bt, 0, y + h); g.addColorStop(0, "#e9c08f"); g.addColorStop(1, "#c98f5e");
+      ctx.fillStyle = g; rrect(ctx, x, bt, w, bh, h*.12); ctx.fill();
+      ctx.strokeStyle = "#a06d42"; ctx.lineWidth = Math.max(2, w*.012); ctx.stroke();
+      ctx.strokeStyle = "rgba(120,70,30,.25)"; ctx.lineWidth = 1; for (let k = 1; k < 3; k++){ ctx.beginPath(); ctx.moveTo(x + w*.04, bt + bh*k/3); ctx.lineTo(x + w*.96, bt + bh*k/3); ctx.stroke(); }
+      text(label, x + w/2, bt + bh/2 + 1, fs, "#fff6e6", "center", 700);
+      if (!icon) for (const fx of [.08, .92]) flower(ctx, x + w*fx, bt + bh/2, Math.max(2, bh*.1), "#ff8fb1");
+    } else {
+      ctx.fillStyle = "#c98f5e"; rrect(ctx, x, bt, w, bh, h*.08); ctx.fill();
+      ctx.fillStyle = "#3e4b49"; rrect(ctx, x + w*.025, bt + h*.06, w*.95, bh - h*.12, h*.05); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.06)"; ctx.fillRect(x + w*.06, bt + h*.1, w*.4, bh*.3);
+      text(label, x + w/2 + (icon ? 0 : w*.05), bt + bh/2 + 1, fs*.95, "rgba(255,255,255,.92)", "center", 600);
+      if (!icon){ ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = Math.max(1, w*.006);
+        const sx = x + w*.1, sy = bt + bh/2, r = bh*.16; ctx.beginPath(); ctx.moveTo(sx, sy - r); ctx.quadraticCurveTo(sx + r*1.2, sy - r, sx, sy + r*1.2); ctx.quadraticCurveTo(sx - r*1.2, sy - r, sx, sy - r); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx - r*.5, sy - r*1.2); ctx.lineTo(sx, sy - r*.9); ctx.lineTo(sx + r*.5, sy - r*1.2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + w*.3, bt + bh*.8); ctx.quadraticCurveTo(x + w*.55, bt + bh*.86, x + w*.8, bt + bh*.78); ctx.stroke(); }
+    }
+  }
+  if (id === "terrasse"){
+    const P = {
+      rouges:     { p1: "#f0a083", p2: "#c8613f", flowers: ["#ff4d5e", "#ff7a85", "#ff4d5e", "#ffd36b", "#ff4d5e"] },
+      lavande:    { p1: "#ffffff", p2: "#e6dcef", lavender: true },
+      guirlandes: { p1: "#ffc2d4", p2: "#f59ab8", flowers: ["#ffffff", "#a8e6cf", "#ffffff", "#a8e6cf", "#ffffff"], lights: true }
+    }[sid];
+    if (P.lights && b.lightsOnly){
+      // guirlandes qui descendent le long des bords de la boutique
+      const sch = h/.22, sTop = y - .78*sch, y0 = sTop + sch*.1, y1 = sTop + sch*.74;
+      for (const [sx, dir] of [[x + w*.014, 1], [x + w*.986, -1]]){
+        ctx.strokeStyle = "#7a6a78"; ctx.lineWidth = 1.5; ctx.beginPath();
+        for (let t = 0; t <= 1.001; t += .02){ const yy = y0 + (y1 - y0)*t, xx = sx + dir*Math.sin(t*Math.PI*6)*w*.006; t ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); }
+        ctx.stroke();
+        for (let k = 0; k < 10; k++){ const t = (k + .5)/10, yy = y0 + (y1 - y0)*t, xx = sx + dir*Math.sin(t*Math.PI*6)*w*.006;
+          const on = Math.sin(now*3 + k*1.1 + dir) > -.3, col = CONFIG.colors.confetti[k % 6];
+          if (on){ ctx.fillStyle = rgba("#fff6c4", .5); circle(ctx, xx, yy + 4, 9); ctx.fill(); }
+          ctx.fillStyle = on ? col : mix(col, .5, 140); ctx.beginPath(); ctx.ellipse(xx, yy + 4, 4, 5.5, 0, 0, Math.PI*2); ctx.fill(); }
+      }
+    }
+    if (P.lights && (icon || b.lightsOnly)){
+      // guirlande lumineuse sous le store (ou en haut de la vignette)
+      let lx0, lx1, ly;
+      if (icon){ lx0 = x; lx1 = x + w; ly = y + h*.12; }
+      else { const sch = h/.22, sTop = y - .78*sch; lx0 = x; lx1 = x + w; ly = sTop + sch*.06 + w/20 + 6; }
+      ctx.strokeStyle = "#7a6a78"; ctx.lineWidth = 1.5;
+      const n = icon ? 5 : 12, sag = icon ? h*.12 : w*.025;
+      for (let seg = 0; seg < 2; seg++){ ctx.beginPath(); const a0 = lx0 + (lx1-lx0)*seg/2, a1 = lx0 + (lx1-lx0)*(seg+1)/2; ctx.moveTo(a0, ly); ctx.quadraticCurveTo((a0+a1)/2, ly + sag*2, a1, ly); ctx.stroke(); }
+      for (let k = 0; k < n; k++){
+        const t = (k + .5)/n, seg = t < .5 ? 0 : 1, lt = (t - seg*.5)*2, bx = lx0 + (lx1-lx0)*t, by = ly + sag*2*2*lt*(1-lt) + 4;
+        const on = Math.sin(now*3 + k*1.3) > -.3, col = CONFIG.colors.confetti[k % 6];
+        if (on){ ctx.fillStyle = rgba("#fff6c4", .45); circle(ctx, bx, by + 2, icon ? 6 : 9); ctx.fill(); }
+        ctx.fillStyle = on ? col : mix(col, .5, 140); ctx.beginPath(); ctx.ellipse(bx, by + 3, icon ? 2.5 : 4, icon ? 3.5 : 5.5, 0, 0, Math.PI*2); ctx.fill();
+      }
+    }
+    if (b.lightsOnly) return;
+    const pots = icon ? [[x + w*.1, w*.8]] : [[x + w*.015, w*.27], [x + w*.715, w*.27]];
+    for (const [px, pw] of pots){
+      const ph = icon ? h*.42 : h*.42, pb = y + h*.96, pt = pb - ph;
+      if (P.lavender){
+        for (let k = 0; k < 7; k++){ const sx = px + pw*(.12 + k*.125), top = pt - ph*(.75 + (k%3)*.18);
+          ctx.strokeStyle = "#6fbf7f"; ctx.lineWidth = Math.max(1, pw*.02); ctx.beginPath(); ctx.moveTo(sx, pt); ctx.lineTo(sx, top); ctx.stroke();
+          ctx.fillStyle = k % 2 ? "#a98bef" : "#c3a6ff"; for (let j = 0; j < 5; j++){ ctx.beginPath(); ctx.ellipse(sx, top + j*ph*.1, pw*.035, ph*.06, 0, 0, Math.PI*2); ctx.fill(); } }
+      } else {
+        ctx.fillStyle = "#7fd39a"; for (let k = 0; k < 6; k++){ circle(ctx, px + pw*(.1 + k*.16), pt - ph*.12 - (k%2)*ph*.15, pw*.13); ctx.fill(); }
+        for (let k = 0; k < 5; k++){ const fx = px + pw*(.14 + k*.18), fy = pt - ph*(.3 + (k%2)*.22), r = pw*.065;
+          ctx.fillStyle = P.flowers[k]; for (let a = 0; a < 5; a++){ const t = a/5*Math.PI*2 + now*.3; circle(ctx, fx + Math.cos(t)*r, fy + Math.sin(t)*r, r*.8); ctx.fill(); }
+          ctx.fillStyle = "#ffb347"; circle(ctx, fx, fy, r*.6); ctx.fill(); }
+      }
+      const g = ctx.createLinearGradient(0, pt, 0, pb); g.addColorStop(0, P.p1); g.addColorStop(1, P.p2);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(px, pt); ctx.lineTo(px + pw, pt); ctx.lineTo(px + pw*.92, pb); ctx.lineTo(px + pw*.08, pb); ctx.fill();
+      if (P.lavender){ ctx.strokeStyle = "#d8cbe3"; ctx.lineWidth = 1; ctx.stroke(); }
+      ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(px + pw*.02, pt + ph*.15, pw*.96, ph*.1);
+      ctx.fillStyle = P.lavender ? "#c3a6ff" : "#ffffff"; for (let k = 0; k < 3; k++){ circle(ctx, px + pw*(.25 + k*.25), pt + ph*.55, pw*.035); ctx.fill(); }
+    }
+  }
+}
+// murs et sols de la boutique (x = contexte de dessin)
+function paintWall(x, X, Y, w, h, sid){
+  const P = { rose: ["#ffeef3", "#ffe0ea"], menthe: ["#e9f9f1", "#c6eedc"], lavande: ["#f2ecff", "#ddd0ff"] }[sid];
+  x.fillStyle = P[0]; x.fillRect(X, Y, w, h);
+  if (sid === "rose"){ x.fillStyle = P[1]; for (let px = 0; px < w; px += 36) x.fillRect(X + px, Y, 18, h); }
+  if (sid === "menthe"){ x.fillStyle = P[1]; for (let r = 0, py = 12; py < h; r++, py += 22) for (let px = (r%2)*13 + 8; px < w; px += 26){ circle(x, X + px, Y + py, 4); x.fill(); } }
+  if (sid === "lavande"){ for (let r = 0, py = 18; py < h; r++, py += 38) for (let px = (r%2)*22 + 12; px < w; px += 44) flower(x, X + px, Y + py, 4.5, r % 2 ? "#ffffff" : P[1]); }
+}
+function paintFloor(x, X, Y, w, h, sid){
+  x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip();
+  if (sid === "damier"){
+    const tile = Math.max(24, w/12);
+    for (let r = 0; r*tile*.5 < h; r++) for (let k = -2; k*tile < w + tile; k++){
+      x.fillStyle = (r + k) % 2 ? CONFIG.colors.floorA : CONFIG.colors.floorB;
+      const ty = Y + r*tile*.5, ox = X + r*tile*.15; x.beginPath(); x.moveTo(ox + k*tile, ty); x.lineTo(ox + (k+1)*tile, ty); x.lineTo(ox + (k+1)*tile + tile*.15, ty + tile*.5); x.lineTo(ox + k*tile + tile*.15, ty + tile*.5); x.fill();
+    }
+  }
+  if (sid === "parquet"){
+    const ph = 13;
+    for (let r = 0; r*ph < h; r++){
+      const off = (r % 3)*37;
+      for (let px = -off; px < w; px += 110){
+        x.fillStyle = (r + Math.round(px/110)) % 2 ? "#f1d4ae" : "#e8c49b"; x.fillRect(X + px, Y + r*ph, 110, ph);
+        x.strokeStyle = "rgba(150,95,50,.25)"; x.lineWidth = 1; x.strokeRect(X + px + .5, Y + r*ph + .5, 110, ph);
+      }
+    }
+  }
+  if (sid === "roses"){
+    const t = Math.max(20, w/14);
+    for (let r = 0; r*t < h; r++) for (let k = 0; k*t < w; k++){ x.fillStyle = (r + k) % 2 ? "#ffd6e2" : "#ffffff"; x.fillRect(X + k*t, Y + r*t, t, t); }
+    x.fillStyle = "#ffb3c8"; for (let r = 0; r*t < h; r++) for (let k = 0; k*t < w; k++){ if ((r + k) % 2 === 0){ x.beginPath(); x.moveTo(X + k*t + t/2, Y + r*t + t*.3); x.lineTo(X + k*t + t*.7, Y + r*t + t/2); x.lineTo(X + k*t + t/2, Y + r*t + t*.7); x.lineTo(X + k*t + t*.3, Y + r*t + t/2); x.fill(); } }
+  }
+  x.restore();
+}
+function shopScene(){
+  const u = U(), sw = Math.min(W - 24, 560);
+  const rowH = Math.max(52, Math.min(70*u, H*.068)), gap = 7;
+  const cardsH = 5*(rowH + gap);
+  const top = 84*u, sh = Math.max(220, Math.min(sw*1.2, H - top - cardsH - 24));
+  return { x: (W - sw)/2, y: top, w: sw, h: sh, rowH, gap, cardsY: top + sh + 14 };
+}
+const slotBox = (sc, id) => { const s = SLOTS[id]; return { x: sc.x + s.x*sc.w, y: sc.y + s.y*sc.h, w: s.w*sc.w, h: s.h*sc.h }; };
+function shopBg(sc){
+  const key = "shop" + Math.round(sc.w) + "x" + Math.round(sc.h) + styleOf("mur") + styleOf("sol");
+  if (bgCache[key]) return bgCache[key];
+  const C = CONFIG.colors, [c, x] = offscreen(sc.w, sc.h), w = sc.w, h = sc.h, fl = h*.8;
+  x.save(); rrect(x, 0, 0, w, h, 26); x.clip();
+  paintWall(x, 0, 0, w, fl, styleOf("mur"));
+  // fenêtre sur le verger
+  const wx = w*.42, wy = h*.31, ww = w*.27, wh = h*.21;
+  x.fillStyle = "#ffffff"; rrect(x, wx - 6, wy - 6, ww + 12, wh + 12, 14); x.fill();
+  x.save(); rrect(x, wx, wy, ww, wh, 10); x.clip();
+  const sg = x.createLinearGradient(0, wy, 0, wy + wh); sg.addColorStop(0, C.sky); sg.addColorStop(1, C.sky2); x.fillStyle = sg; x.fillRect(wx, wy, ww, wh);
+  x.fillStyle = C.hill2; x.beginPath(); x.ellipse(wx + ww/2, wy + wh*1.05, ww*.8, wh*.4, 0, 0, Math.PI*2); x.fill();
+  tree(x, wx + ww*.3, wy + wh*.58, ww*.13, "#ff8fb1"); tree(x, wx + ww*.72, wy + wh*.64, ww*.11, "#ffd36b");
+  x.restore();
+  x.strokeStyle = "#ffffff"; x.lineWidth = 5; x.beginPath(); x.moveTo(wx + ww/2, wy); x.lineTo(wx + ww/2, wy + wh); x.moveTo(wx, wy + wh/2); x.lineTo(wx + ww, wy + wh/2); x.stroke();
+  paintFloor(x, 0, fl, w, h - fl, styleOf("sol"));
+  x.fillStyle = "#ffffff"; x.fillRect(0, fl - 8, w, 8);
+  // store rayé
+  const aw = h*.06, n = 10;
+  for (let k = 0; k < n; k++){ x.fillStyle = k % 2 ? C.awningB : C.awningA; x.fillRect(k*w/n, 0, w/n + 1, aw); x.beginPath(); x.arc(k*w/n + w/n/2, aw, w/n/2, 0, Math.PI); x.fill(); }
+  x.restore();
+  return bgCache[key] = c;
+}
+function sparkleBurst(b, t){
+  const cx = b.x + b.w/2, cy = b.y + b.h/2;
+  for (let k = 0; k < 10; k++){
+    const ang = k/10*Math.PI*2 + t*2, d = Math.max(b.w, b.h)*(.35 + t*.45);
+    sparkle(cx + Math.cos(ang)*d, cy + Math.sin(ang)*d*.8, Math.min(b.w, 120)*.12*(1 - t), 1 - t);
+  }
+}
+function burstConfetti(x, y, n, cols){
+  const u = Math.max(U(), .8);
+  for (let k = 0; k < n; k++){
+    const a = -Math.PI/2 + (Math.random() - .5)*2.2, v = (250 + Math.random()*450)*u;
+    confetti.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v, r: Math.random()*3, vr: (Math.random()-.5)*12,
+      w: (5 + Math.random()*6)*u, h: (8 + Math.random()*7)*u, c: (cols || CONFIG.colors.confetti)[k % (cols || CONFIG.colors.confetti).length], round: k % 4 === 0, life: 0 });
+  }
+}
+/* ---------- styles : achat, choix, menu ---------- */
+const styleList = id => CONFIG.shop.styles[id];
+const owns = (id, sid) => { const st = styleList(id).find(s => s.id === sid); return !!st && (st.price === 0 || (save.owned[id] || []).includes(sid)); };
+function styleOf(id){ const sid = save.styles && save.styles[id]; return sid && owns(id, sid) ? sid : styleList(id)[0].id; }
+const partName = id => id === "mur" ? "Les murs" : id === "sol" ? "Le sol" : CONFIG.shop.items.find(i => i.id === id).name;
+function openStyles(id){ S.menu = { id, t0: now }; }
+function pickStyle(id, k, bx, by){
+  const st = styleList(id)[k];
+  if (!owns(id, st.id)){
+    if (save.coins < st.price) return shopToast(`Il te manque ${st.price - save.coins} pièces pour le style « ${st.name} ».`);
+    save.coins -= st.price; (save.owned[id] = save.owned[id] || []).push(st.id);
+    burstConfetti(bx, by, 30);
+    shopToast(`Style « ${st.name} » acheté et mis en place !`);
+  } else shopToast(`Style « ${st.name} » mis en place.`);
+  save.styles[id] = st.id; persist();
+  if (id !== "mur" && id !== "sol") S.anim[id] = now;
+}
+function drawStyleMenu(){
+  const u = U(), C = CONFIG.colors, id = S.menu.id, list = styleList(id);
+  buttons = [{ x: 0, y: 0, w: W, h: H, onTap: () => { S.menu = null; }, id: "menu-close-bg" }];
+  const a = Math.min(1, (now - S.menu.t0)/.2);
+  ctx.fillStyle = `rgba(90,50,90,${.4*a})`; ctx.fillRect(0, 0, W, H);
+  const pw = Math.min(W - 20, 600), colW = (pw - 28)/3, prev = colW - 12;
+  const ph = 86*u + prev + 96*u, px = (W - pw)/2, py = H - ph - 16 + (1 - easeOut(a))*60;
+  ctx.fillStyle = "rgba(120,40,90,.2)"; rrect(ctx, px, py + 6, pw, ph, 28); ctx.fill();
+  ctx.fillStyle = C.card; rrect(ctx, px, py, pw, ph, 28); ctx.fill();
+  buttons.push({ x: px, y: py, w: pw, h: ph, onTap: () => {} });
+  text(partName(id), px + 22, py + 30*u, 22*u, C.ink, "left", 700);
+  text("Choisis un style. Il change seulement le look, pas les bonus.", px + 22, py + 56*u, Math.min(14*u, 15), C.soft, "left", 600);
+  button("×", px + pw - 54*u, py + 12*u, 42*u, 42*u, () => { S.menu = null; }, { bg: C.button2, fg: C.ink, size: 26*u });
+  buttons[buttons.length-1].id = "menu-close";
+  const cur = styleOf(id);
+  list.forEach((st, k) => {
+    const cx = px + 14 + k*colW, bx = cx + 6, by = py + 76*u, on = st.id === cur, has = owns(id, st.id);
+    // aperçu
+    ctx.save(); rrect(ctx, bx, by, prev, prev, 16); ctx.clip();
+    if (id === "mur") paintWall(ctx, bx, by, prev, prev, st.id);
+    else if (id === "sol") paintFloor(ctx, bx, by, prev, prev, st.id);
+    else { ctx.fillStyle = "#fff0f5"; ctx.fillRect(bx, by, prev, prev); drawItem(id, { x: bx + prev*.1, y: by + prev*.1, w: prev*.8, h: prev*.8 }, true, st.id); }
+    ctx.restore();
+    rrect(ctx, bx, by, prev, prev, 16); ctx.strokeStyle = on ? "#7fd6b5" : "#f0e2ea"; ctx.lineWidth = on ? 4 : 2; ctx.stroke();
+    text(st.name, bx + prev/2, by + prev + 18*u, Math.min(15*u, 16), C.ink, "center", 700);
+    const ay = by + prev + 34*u, ah = 38*u;
+    if (on){ ctx.fillStyle = "#7fd6b5"; rrect(ctx, bx, ay, prev, ah, ah/2); ctx.fill(); text("Acheté ✓", bx + prev/2, ay + ah/2 + 1, Math.min(16*u, 17), "#fff", "center", 700); }
+    else if (has){ button("Utiliser", bx, ay, prev, ah, () => pickStyle(id, k, bx + prev/2, by + prev/2), { size: Math.min(16*u, 17) }); buttons[buttons.length-1].id = "style-pick-" + k; }
+    else {
+      const can = save.coins >= st.price;
+      button(String(st.price), bx, ay, prev, ah, () => pickStyle(id, k, bx + prev/2, by + prev/2), can ? { bg: "#ffc531", fg: C.ink, size: Math.min(17*u, 18), shade: "rgba(200,140,0,.35)" } : { bg: "#eee4ec", fg: "#9a8a98", size: Math.min(17*u, 18), shade: "rgba(120,90,120,.2)" });
+      buttons[buttons.length-1].id = "style-pick-" + k;
+      ctx.font = `700 ${Math.min(17*u, 18)}px ${CONFIG.font}`; const lw = ctx.measureText(String(st.price)).width;
+      coin(bx + prev/2 - lw/2 - 13*u, ay + ah/2, 9*u);
+    }
+  });
+}
+function shopToast(t){ S.toast = { text: t, t: now }; }
+function buildItem(i){
+  const items = CONFIG.shop.items, it = items[i];
+  if (save.built.includes(it.id)) return;
+  if (i > 0 && !save.built.includes(items[i-1].id)) return shopToast(`Construis d'abord ${items[i-1].name.replace(/^L'/, "l'").replace(/^Le /, "le ").replace(/^La /, "la ")}.`);
+  if (save.coins < it.price) return shopToast(`Il te manque ${it.price - save.coins} pièces. Gagne des niveaux pour en avoir plus !`);
+  save.coins -= it.price; save.built.push(it.id); persist();
+  S.anim[it.id] = now;
+  const b = slotBox(shopScene(), it.id);
+  burstConfetti(b.x + b.w/2, b.y + b.h/2, CONFIG.shop.burstCount);
+  shopToast(`${it.name} est construit${it.id === "etagere" || it.id === "terrasse" || it.id === "marmite" || it.id === "enseigne" ? "e" : ""} ! ${it.bonus}.`);
+}
+function claimDaily(x, y){
+  if (!dailyReady()) return;
+  const amount = perks().daily;
+  save.coins += amount; save.lastDaily = todayKey(); persist();
+  burstConfetti(x, y, 30, ["#ffd36b", "#ffe9a0", "#e8a93a"]);
+  shopToast(`+${amount} pièces ! Reviens demain pour le prochain bonus.`);
+}
+function drawShop(){
+  const u = U(), C = CONFIG.colors, sc = shopScene(), items = CONFIG.shop.items, A = CONFIG.shop.buildAnimTime;
+  // fond de page : papier peint du jeu
+  const bgk = kitchenBg(H*2); ctx.drawImage(bgk, 0, 0, W, H);
+  button("‹ Carte", 14, 22*u, 104*u, 44*u, () => { screen = "map"; S.menu = null; }, { bg: C.button2, fg: C.ink, size: 19*u });
+  title("Ma confiturerie", W/2 + (W < 500 ? 14*u : 0), 44*u, (W < 500 ? 23 : 28)*u);
+  coinPill(W - 14, 24*u, u*.9);
+  // scène de la boutique
+  ctx.fillStyle = "rgba(200,90,140,.2)"; rrect(ctx, sc.x, sc.y + 6, sc.w, sc.h, 26); ctx.fill();
+  ctx.drawImage(shopBg(sc), sc.x, sc.y, sc.w, sc.h);
+  const nextIdx = items.findIndex(it => !save.built.includes(it.id));
+  // guirlande de la terrasse : derrière l'enseigne
+  if (save.built.includes("terrasse") && styleOf("terrasse") === "guirlandes") drawItem("terrasse", { ...slotBox(sc, "terrasse"), lightsOnly: true });
+  for (const id of ["enseigne", "etagere", "marmite", "comptoir", "terrasse"]){
+    const i = items.findIndex(it => it.id === id), it = items[i], b = slotBox(sc, id);
+    if (save.built.includes(id)){
+      const t0 = S.anim[id], t = t0 ? (now - t0) / A : 1;
+      if (t < 1){
+        const s = Math.max(0, 1 - Math.exp(-6*t)*Math.cos(t*14));
+        ctx.save(); ctx.translate(b.x + b.w/2, b.y + b.h); ctx.scale(s, s); ctx.translate(-(b.x + b.w/2), -(b.y + b.h));
+        drawItem(id, b); ctx.restore();
+        const g = ctx.createRadialGradient(b.x + b.w/2, b.y + b.h/2, 0, b.x + b.w/2, b.y + b.h/2, Math.max(b.w, b.h)*.8);
+        g.addColorStop(0, rgba("#fff6c4", .6*(1-t))); g.addColorStop(1, "rgba(255,246,196,0)"); ctx.fillStyle = g; ctx.fillRect(b.x - b.w*.3, b.y - b.h*.3, b.w*1.6, b.h*1.6);
+        sparkleBurst(b, t);
+      } else drawItem(id, b);
+      const hit = id === "terrasse" ? [{ x: b.x, y: b.y, w: b.w*.3, h: b.h }, { x: b.x + b.w*.7, y: b.y, w: b.w*.3, h: b.h }] : [b];
+      for (const hb of hit) buttons.push({ ...hb, onTap: () => openStyles(id), id: "item-" + id });
+    } else {
+      // emplacement vide : contour pointillé + prix
+      const boxes = id === "terrasse" ? [{ x: b.x + b.w*.015, y: b.y + b.h*.3, w: b.w*.27, h: b.h*.66 }, { x: b.x + b.w*.715, y: b.y + b.h*.3, w: b.w*.27, h: b.h*.66 }] : [b];
+      const next = i === nextIdx, pulse = next ? .55 + .45*Math.sin(now*4) : .45;
+      for (const bb of boxes){
+        ctx.fillStyle = `rgba(255,255,255,${next ? .35 : .2})`; rrect(ctx, bb.x, bb.y, bb.w, bb.h, 12); ctx.fill();
+        ctx.setLineDash([6, 5]); ctx.strokeStyle = rgba(next ? "#ff6f9b" : "#b9a2b6", pulse); ctx.lineWidth = 2.5; ctx.stroke(); ctx.setLineDash([]);
+      }
+      const tb = boxes[0], tw = Math.min(tb.w - 8, 86*u), th = 24*u, tx = tb.x + tb.w/2 - tw/2, ty = tb.y + tb.h/2 - th/2;
+      ctx.fillStyle = "#ffffff"; rrect(ctx, tx, ty, tw, th, th/2); ctx.fill();
+      coin(tx + th*.55, ty + th/2, th*.36); text(String(it.price), tx + tw/2 + th*.25, ty + th/2 + 1, 15*u, C.ink, "center", 700);
+    }
+  }
+  // bonus du jour (enseigne construite)
+  if (perks().daily){
+    const b = slotBox(sc, "enseigne"), bw = Math.min(sc.w*.5, 230*u), bh = 30*u, bx = sc.x + sc.w/2 - bw/2, by = b.y + b.h + 6;
+    if (dailyReady()){ const k = 1 + Math.sin(now*5)*.03; ctx.save(); ctx.translate(bx + bw/2, by + bh/2); ctx.scale(k, k); ctx.translate(-(bx + bw/2), -(by + bh/2));
+      button(`Bonus du jour : +${perks().daily}`, bx, by, bw, bh, () => claimDaily(bx + bw/2, by), { bg: "#ffc531", fg: "#5a3d5c", size: 16*u, shade: "rgba(200,140,0,.35)" }); ctx.restore(); buttons[buttons.length-1].id = "daily"; }
+    else { ctx.fillStyle = "rgba(255,255,255,.85)"; rrect(ctx, bx, by, bw, bh, bh/2); ctx.fill(); text("Bonus pris, reviens demain", bx + bw/2, by + bh/2 + 1, 14*u, C.soft, "center", 600); }
+  }
+  // murs et sol : boutons dans les coins de la scène
+  const pwid = Math.min(78*u, sc.w*.2), phh = 28*u;
+  for (const [pid, label, pxx] of [["mur", "Murs", sc.x + 8], ["sol", "Sol", sc.x + sc.w - pwid - 8]]){
+    button(label, pxx, sc.y + sc.h*.13, pwid, phh, () => openStyles(pid), { bg: "rgba(255,255,255,.92)", fg: C.ink, size: 14*u, shade: "rgba(120,60,100,.2)" });
+    buttons[buttons.length-1].id = "style-" + pid;
+  }
+  // liste des éléments : nom, bonus, prix
+  items.forEach((it, i) => {
+    const cw = sc.w, cx = sc.x, cy = sc.cardsY + i*(sc.rowH + sc.gap), ch = sc.rowH, built = save.built.includes(it.id);
+    ctx.fillStyle = "rgba(200,90,140,.15)"; rrect(ctx, cx, cy + 4, cw, ch, 18); ctx.fill();
+    ctx.fillStyle = built ? "#effcf6" : "#ffffff"; rrect(ctx, cx, cy, cw, ch, 18); ctx.fill();
+    if (i === nextIdx){ ctx.strokeStyle = C.accent; ctx.lineWidth = 2.5; rrect(ctx, cx + 1, cy + 1, cw - 2, ch - 2, 17); ctx.stroke(); }
+    ctx.fillStyle = built ? "#c9f4e2" : "#fff0f5"; rrect(ctx, cx + 6, cy + 6, ch - 12, ch - 12, 14); ctx.fill();
+    ctx.save(); if (!built && i !== nextIdx) ctx.globalAlpha = .45;
+    drawItem(it.id, { x: cx + 12, y: cy + 12, w: ch - 24, h: ch - 24 }, true); ctx.restore();
+    const actW = Math.min(132*u, cw*.34), tx = cx + ch + 4, tmax = cw - ch - actW - 16;
+    const fsN = Math.min(17*u, 17), fsB = Math.min(14*u, 14.5);
+    text(it.name, tx, cy + ch*.34, fsN, C.ink, "left", 700);
+    const bl = wrap(it.bonus, tmax, fsB, 600);
+    bl.slice(0, 2).forEach((l, k) => text(l, tx, cy + ch*.62 + k*fsB*1.15 - (bl.length > 1 ? fsB*.35 : 0), fsB, built ? "#2f8f68" : C.soft, "left", 600));
+    const ax = cx + cw - actW - 10, ah = Math.min(40*u, ch - 18), ay = cy + ch/2 - ah/2;
+    if (built){
+      button("Styles", ax, ay, actW, ah, () => openStyles(it.id), { bg: "#7fd6b5", size: 17*u, shade: "rgba(60,140,110,.3)" });
+      buttons[buttons.length-1].id = "styles-" + it.id;
+    } else {
+      const can = i === nextIdx && save.coins >= it.price;
+      button(String(it.price), ax, ay, actW, ah, () => buildItem(i), can ? { size: 18*u } : { bg: i === nextIdx ? "#ffd0de" : "#eee4ec", fg: i === nextIdx ? C.ink : "#9a8a98", size: 18*u, shade: "rgba(120,90,120,.2)" });
+      buttons[buttons.length-1].id = "build-" + i;
+      ctx.font = `700 ${18*u}px ${CONFIG.font}`; const lw = ctx.measureText(String(it.price)).width;
+      coin(ax + actW/2 - lw/2 - 14*u, ay + ah/2, 10*u);
+      if (i !== nextIdx){ ctx.fillStyle = "#b9a2b6"; rrect(ctx, ax + actW - 22*u, ay - 6*u, 18*u, 15*u, 3*u); ctx.fill(); ctx.strokeStyle = "#b9a2b6"; ctx.lineWidth = 2.5*u; ctx.beginPath(); ctx.arc(ax + actW - 13*u, ay - 6*u, 5*u, Math.PI, 0); ctx.stroke(); }
+    }
+  });
+  if (S.menu) drawStyleMenu();
+  if (S.toast && now - S.toast.t < 2.4){
+    const a = Math.min(1, (2.4 - (now - S.toast.t))*3), tw = Math.min(W - 30, 460);
+    ctx.globalAlpha = a; const tl = wrap(S.toast.text, tw - 30, 17*u), ty = S.menu ? 84*U() : sc.cardsY - 4;
+    ctx.fillStyle = "rgba(90,61,92,.92)"; rrect(ctx, W/2 - tw/2, ty, tw, 18*u + tl.length*22*u, 16*u); ctx.fill();
+    tl.forEach((l, k) => text(l, W/2, ty + 20*u + k*22*u, 17*u, "#fff")); ctx.globalAlpha = 1;
+  }
+}
+
+/* =====================================================================
+   BOUCLE PRINCIPALE + TOUCHER
+   ===================================================================== */
+function frame(ms){
+  now = ms / 1000; const dt = Math.min(0.05, now - (last || now)); last = now;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  buttons = [];
+  if (screen === "map") drawMap(); else if (screen === "shop") drawShop(); else drawGame();
+  if (G && G.end){ if (now < G.endAt) buttons = []; else buttons = buttons.slice(-2); }  // fin : seuls ses 2 boutons
+  if (confetti.length) drawConfetti(dt);
+  requestAnimationFrame(frame);
+}
+cv.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  const x = e.clientX, y = e.clientY;
+  for (let k = buttons.length - 1; k >= 0; k--){ const b = buttons[k]; if (x >= b.x && x <= b.x+b.w && y >= b.y && y <= b.y+b.h){ b.onTap(); return; } }
+  if (G && G.sel >= 0 && !G.end) G.sel = -1;   // toucher ailleurs = annuler la sélection
+});
+document.addEventListener("gesturestart", e => e.preventDefault());
+document.fonts && document.fonts.ready.then(() => { bgCache = {}; });
+
+window.__tap = id => { const b = buttons.find(b => b.id === id); if (b) b.onTap(); return !!b; };
+// petit accès pour les tests automatiques (centre des bocaux à l'écran)
+window.__jarCenters = () => G ? jarLayout(G.jars.length, G.minTop).map(J => [J.cx, (J.top + J.bottom)/2]) : [];
+verifyAll();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
